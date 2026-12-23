@@ -19,7 +19,9 @@ EXPOSE 8080
 FROM base AS player
 # Google's Chrome and not Chromium, because players have it: some sounds and videos only play there.
 # The fonts are for games that use the ones every computer has, and for texts in other scripts.
-RUN playwright install --with-deps chrome \
+# Playwright's own Node needs libatomic1, which this small Debian doesn't have.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && playwright install --with-deps chrome \
     && apt-get install -y --no-install-recommends fonts-liberation fonts-noto-color-emoji fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 ENV FIRSTMINUTE_NO_GRAPHICS_CARD=1
