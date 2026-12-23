@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Any key, a countdown, then WASD</title>
+<style>body { margin: 0; overflow: hidden; background: #000; } canvas { display: block; width: 100vw; height: 100vh; }</style>
+<canvas id="c" width="1280" height="720"></canvas>
+<script>
+  // Nothing here is a button. Only Z starts it, then 3 seconds pass before WASD works. It fits any size,
+  // keeps its keys to itself and stores nothing.
+  const g = document.getElementById('c').getContext('2d');
+  let started = 0, x = 600, y = 300;
+  const held = new Set();
+  addEventListener('keydown', (e) => { e.preventDefault(); held.add(e.code); if (e.code === 'KeyZ' && !started) started = performance.now(); });
+  addEventListener('keyup', (e) => held.delete(e.code));
+  const tick = (t) => {
+    const left = started ? 3000 - (t - started) : Infinity;
+    g.fillStyle = started ? '#264' : '#622'; g.fillRect(0, 0, 1280, 720);
+    if (left <= 0) {
+      x += 6 * (held.has('KeyD') - held.has('KeyA')); y += 6 * (held.has('KeyS') - held.has('KeyW'));
+      x = Math.max(0, Math.min(1200, x)); y = Math.max(0, Math.min(640, y));
+      g.fillStyle = '#fff'; g.fillRect(x, y, 80, 80);
+    } else if (started) { g.fillStyle = '#fff'; g.font = '200px sans-serif'; g.fillText(Math.ceil(left / 1000), 580, 420); }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+</script>

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First Minute</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+form { display: flex; gap: 10px; margin-top: 28px; max-width: 720px; }
+input { flex: 1; min-width: 0; padding: 12px 14px; background: var(--raised); border: 1px solid var(--soft); border-radius: 7px; }
+label { display: block; margin-top: 32px; font-weight: 600; }
+label + form { margin-top: 8px; }
+.problem { color: var(--broken); margin-top: 10px; }
+.runs { list-style: none; padding: 0; margin: 12px 0 0; }
+.runs li { display: flex; gap: 20px; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 11px 0; }
+.runs a { overflow-wrap: anywhere; }
+.runs span { white-space: nowrap; }
+@media (max-width: 560px) { form { flex-direction: column; } }
+</style>
+</head>
+<body>
+<main>
+  <span class="brand">First Minute</span>
+  <h1>See your browser game through a stranger's first minute</h1>
+  <p class="lead">Paste a link. A bot that has never seen the game finds its own way in, works out the controls, plays, and shows you where it got lost.</p>
+  <label for="url">Address of the game</label>
+  <form method="post" action="/play">
+    <input id="url" name="url" value="{{ url }}" placeholder="https://" inputmode="url" autocomplete="off" spellcheck="false" autofocus {% if problem %}aria-invalid="true" aria-describedby="problem"{% endif %}>
+    <button>Play it</button>
+  </form>
+  {% if problem %}<p class="problem" id="problem">{{ problem }}</p>{% endif %}
+  {% if recent %}
+  <section aria-labelledby="recent">
+    <h2 id="recent">Played before</h2>
+    <ul class="runs">
+      {% for r in recent %}
+      <li><a href="/run/{{ r.id }}">{{ r.name or r.url }}</a>
+        <span class="soft">{% if r.state == "done" %}{{ r.broken }} broken, {{ r.costly }} costly{% elif r.state == "failed" %}didn't work{% else %}{{ r.state }}{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</main>
+</body>
+</html>

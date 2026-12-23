@@ -1,0 +1,52 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>A game whose every fault is known</title>
+<style>
+  body { margin: 0; background: #223; overflow: hidden; font: 16px sans-serif; color: #fff; }
+  canvas { display: block; }
+  #menu, #over { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; background: #546; }
+  button { padding: 14px 40px; }
+  [hidden] { display: none !important; }
+</style>
+<canvas id="c" width="1280" height="720"></canvas>
+<div id="menu"><h1>Known</h1><button id="settings">Settings</button><button id="start">Play</button>
+  <a href="https://elsewhere.example/more">More games</a><small style="font-size: 9px">Tiny print</small></div>
+<div id="over" hidden><h1>You fell</h1><button id="retry">Retry</button></div>
+<script>
+  // Arrows move a square at once. Space flashes a box after 12 frames, with a sound. K does nothing.
+  // The right button of trouble: X throws the player back to the menu. Every life lasts 5 seconds.
+  // One error is thrown when the first game starts. Arrow keys also scroll the page around the game.
+  const $ = (id) => document.getElementById(id);
+  const g = $('c').getContext('2d');
+  let state = 'menu', x = 600, y = 300, frame = 0, flash = -1, born = 0, starts = 0;
+  const held = new Set();
+  const audio = new AudioContext();
+  const start = () => {
+    state = 'game'; $('menu').hidden = $('over').hidden = true; x = 600; y = 300; born = performance.now();
+    localStorage.setItem('starts', ++starts);
+    if (starts === 1) { fetch('score', { method: 'POST' }).catch(() => {}); navigator.sendBeacon('score', 'x'); }
+    if (starts === 1) setTimeout(() => { throw new Error('planted error'); }, 100);
+  };
+  $('start').onclick = $('retry').onclick = start;
+  addEventListener('keydown', (e) => {
+    held.add(e.code);
+    if (state !== 'game') return;
+    if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) flash = frame + 12; }
+    if (e.code === 'KeyX') { state = 'menu'; $('menu').hidden = false; }
+  });
+  addEventListener('keyup', (e) => held.delete(e.code));
+  const tick = () => {
+    frame++;
+    if (state === 'game') {
+      x += 6 * (held.has('ArrowRight') - held.has('ArrowLeft'));
+      y += 6 * (held.has('ArrowDown') - held.has('ArrowUp'));
+      if (performance.now() - born > 5000) { state = 'over'; $('over').hidden = false; }
+      if (frame === flash) { const o = audio.createOscillator(); o.connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.1); }
+    }
+    g.fillStyle = '#223'; g.fillRect(0, 0, 1280, 720);
+    g.fillStyle = '#fc4'; g.fillRect(x, y, 60, 60);
+    if (flash > 0 && frame >= flash && frame < flash + 10) { g.fillStyle = '#fff'; g.fillRect(40, 40, 200, 120); }
+    requestAnimationFrame(tick);
+  };
+  tick();
+</script>

@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ name }}: the first minute</title>
+<style>
+{% include "style.css" %}
+.stage { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 36px; margin-top: 36px; align-items: start; }
+.screen { position: sticky; top: 20px; }
+.replay { position: relative; background: #000; border-radius: 6px; overflow: hidden; }
+.replay img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.touch { position: absolute; width: 26px; height: 26px; margin: -13px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1.5px #000; pointer-events: none; }
+.deck { display: flex; align-items: center; gap: 14px; margin-top: 12px; min-height: 42px; }
+.deck button { min-width: 84px; }
+.time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.held { flex: 1; min-width: 0; }
+.held kbd { margin-bottom: 0; }
+.findings { list-style: none; margin: 0; padding: 0; }
+.findings li { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.findings li:first-child { padding-top: 0; }
+.findings h3 { font-size: 17px; line-height: 1.35; font-weight: 600; margin-top: 2px; }
+.findings p { color: var(--soft); font-size: 15px; overflow-wrap: anywhere; }
+.findings .mark { font-size: 14px; }
+.go { background: none; color: var(--ink); padding: 0; font-weight: 500; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; border-radius: 3px; }
+.minute { margin-top: 18px; position: relative; display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 14px; row-gap: 4px; }
+.minute .label { font-size: 14px; color: var(--soft); line-height: 18px; text-align: right; white-space: nowrap; }
+.track { position: relative; height: 18px; background: var(--track); border-radius: 3px; }
+.track i { position: absolute; top: 3px; bottom: 3px; min-width: 3px; background: var(--lane); border-radius: 2px; }
+.track.events { height: 26px; background: none; }
+.track.events i { top: 0; bottom: 0; border-radius: 3px; background: var(--costly); opacity: .28; }
+.track.events i.way { background: var(--soft); }
+.track.events i.stop { background: var(--broken); }
+.track.events b { position: absolute; top: 4px; font-size: 13px; line-height: 18px; font-weight: 500; white-space: nowrap; padding-left: 5px; }
+.track.pace { height: 54px; background: none; border-bottom: 1px solid var(--line); border-radius: 0; }
+.track.pace i { top: auto; bottom: 0; background: var(--soft); border-radius: 1px 1px 0 0; min-width: 0; }
+.track.pace i.slow { background: var(--costly); }
+.ticks { position: relative; height: 18px; font-size: 13px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.ticks span { position: absolute; transform: translateX(-50%); }
+.ticks span:first-child { transform: none; }
+.over { grid-column: 2; position: relative; cursor: ew-resize; margin: 0; opacity: 1; background: none; -webkit-appearance: none; appearance: none; width: 100%; height: 100%; z-index: 1; }
+.over::-webkit-slider-runnable-track { height: 100%; background: none; }
+.over::-webkit-slider-thumb { -webkit-appearance: none; width: 2px; height: 100%; background: var(--ink); border-radius: 0; }
+.over::-moz-range-track { height: 100%; background: none; }
+.over::-moz-range-thumb { width: 2px; height: 100%; background: var(--ink); border: 0; border-radius: 0; }
+.way { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 24px; list-style: none; margin: 18px 0 0; padding: 0; }
+.way img, .sizes img { width: 100%; display: block; border-radius: 4px; background: #000; }
+.way p { font-size: 15px; margin-top: 8px; overflow-wrap: anywhere; }
+.sizes { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-end; margin-top: 18px; }
+.sizes figure { margin: 0; }
+.sizes figcaption { font-size: 15px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+@media (max-width: 820px) {
+  .stage { grid-template-columns: minmax(0, 1fr); }
+  .screen { position: static; }
+  main { padding: 20px 16px 60px; }
+  .minute .label { max-width: 86px; overflow: hidden; text-overflow: ellipsis; }
+}
+</style>
+</head>
+<body>
+<main>
+  <a class="brand" href="../../">First Minute</a>
+  <h1>{{ name }}</h1>
+  <p class="soft"><a href="{{ url }}" rel="noopener">{{ url }}</a></p>
+  <p class="lead">
+    {% if playable and not sure %}
+    A bot that had never seen this game got to a screen that answers after {{ presses | length }} press{{ "" if presses | length == 1 else "es" }} and {{ "%.0f" | format(session.playing_at) }} seconds.
+    It can't tell whether that is the game or still a menu, so check the pictures below before you trust the numbers.
+    {% elif playable %}
+    A bot that had never seen this game was playing after {{ presses | length }} press{{ "" if presses | length == 1 else "es" }} and {{ "%.0f" | format(session.playing_at) }} seconds.
+    It then played for {{ "%.0f" | format(session.seconds - session.playing_at) }} seconds, using only what the game answers to.
+    {% else %}
+    A bot that had never seen this game didn't get to control anything in it.
+    {% endif %}
+  </p>
+
+  <div class="stage">
+    <div class="screen">
+      <div class="replay" style="aspect-ratio: {{ width }} / {{ height }}; max-width: calc(78vh * {{ width }} / {{ height }})"><img id="frame" alt="The game as the bot saw it"><span class="touch" id="touch" hidden></span></div>
+      <div class="deck">
+        <button id="play" type="button">Play</button>
+        <span class="time" id="time">0:00</span>
+        <span class="held" id="held" aria-live="off"></span>
+      </div>
+    </div>
+    <ol class="findings">
+      {% for f in findings %}
+      <li>
+        <span class="mark {{ f.weight }}">{{ weights[f.weight][0] }} {{ weights[f.weight][1] }}</span>
+        <h3>{{ f.title }}</h3>
+        <p>{{ f.detail }}{% if f.at is not none %} <button class="go" type="button" data-at="{{ f.at }}">Watch at {{ f.at | clock }}</button>{% endif %}</p>
+      </li>
+      {% else %}
+      <li><span class="mark pass">✓ Nothing found</span><p>The bot got in, played and met no trouble it can recognise. It can't tell whether the game is fun.</p></li>
+      {% endfor %}
+    </ol>
+  </div>
+
+  <section aria-labelledby="minute">
+    <h2 id="minute">The minute, press by press</h2>
+    <p>Drag across it to move through the replay.</p>
+    <div class="minute" id="lanes"></div>
+  </section>
+
+  <section aria-labelledby="way">
+    <h2 id="way">The way in</h2>
+    <p>What a new player sees on the way to the first move.</p>
+    <ol class="way">
+      {% for s in states %}
+      <li><img src="screens/{{ loop.index0 }}.png" alt="{{ 'First screen' if loop.first else 'Screen after ' ~ s.path[-1] }}" loading="lazy">
+        <p>{{ "First screen" if loop.first else "After " ~ s.path[-1] }}</p></li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  {% if controls %}
+  <section aria-labelledby="controls">
+    <h2 id="controls">What the game answers to</h2>
+    <p>Each input was tried on its own and compared with a run where nothing was pressed, so moving clouds don't count as an answer.</p>
+    <div class="wide"><table>
+      <thead><tr><th>Input</th><th class="n">First change after</th><th class="n">Screen changed</th><th>Sound</th><th>What follows</th></tr></thead>
+      <tbody>
+      {% for g in controls %}
+      <tr><td>{% for n in g.names %}<kbd>{{ n }}</kbd>{% endfor %}</td><td class="n">{{ g.milliseconds }} ms</td><td class="n">{{ g.peak }}%</td><td>{{ "yes" if g.sound else "none" }}</td><td>{{ g.effect }}</td></tr>
+      {% endfor %}
+      </tbody></table></div>
+    {% set silent = states[-1].answers | rejectattr("seen") | map(attribute="name") | list %}
+    {% if silent %}<p>No visible answer to {{ silent | join(", ") }}.</p>{% endif %}
+  </section>
+  {% endif %}
+
+  <section aria-labelledby="portals">
+    <h2 id="portals">What the portals ask</h2>
+    <p>Rules a machine can check, as published on {{ rules_read_on }}. Meeting them doesn't mean a portal will take the game.</p>
+    <div class="wide"><table>
+      <thead><tr><th>Portal</th><th>Rule</th><th>Result</th><th>What was found</th></tr></thead>
+      <tbody>
+      {% for r in rules %}
+      <tr><td>{{ r.portal }}</td><td><a href="{{ r.source }}" rel="noopener">{{ r.rule }}</a></td><td><span class="mark {{ r.verdict }}">{{ verdicts[r.verdict][0] }} {{ verdicts[r.verdict][1] }}</span></td><td>{{ r.found }}</td></tr>
+      {% endfor %}
+      </tbody></table></div>
+  </section>
+
+  <section aria-labelledby="sizes">
+    <h2 id="sizes">At portal sizes</h2>
+    <div class="sizes">
+      {% for s in sizes %}
+      <figure style="width: {{ [120, (s.width / 1920 * 420) | round | int] | max }}px">
+        <img src="sizes/{{ s.width }}x{{ s.height }}.png" alt="The game at {{ s.width }} by {{ s.height }} pixels" loading="lazy">
+        <figcaption>{{ s.width }}×{{ s.height }}{% if s.canvas and s.canvas.covers < 0.9 %}<br><span class="soft">fills {{ (s.canvas.covers * 100) | round | int }}% of it</span>{% endif %}</figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section aria-labelledby="files">
+    <h2 id="files">What it downloads</h2>
+    <p>{{ session.downloads | length }} files, {{ total | mb }}. The biggest:</p>
+    {% if session.held %}
+    <p>The game also tried to send something {{ session.held | length }} time{{ "" if session.held | length == 1 else "s" }}, to
+    {{ session.held | map("host") | unique | join(", ") }}. The bot let nothing out, so scores, statistics and online play weren't tried.</p>
+    {% endif %}
+    <table>
+      <thead><tr><th>File</th><th>Kind</th><th class="n">Size</th><th class="n">Asked for at</th></tr></thead>
+      <tbody>
+      {% for d in session.downloads[:6] %}
+      <tr><td style="overflow-wrap: anywhere">{{ d.url | file }}</td><td>{{ d.type }}</td><td class="n">{{ d.bytes | mb }}</td><td class="n">{{ d.at }} s</td></tr>
+      {% endfor %}
+      </tbody></table>
+  </section>
+
+  <section aria-labelledby="how">
+    <h2 id="how">How far to trust this</h2>
+    <p>The game was started {{ starts }} times in {{ took }} seconds. The bot presses things; it doesn't read, aim or plan, so how long it survives says little about difficulty. Speed was measured on {{ graphics or "a machine without a graphics card" }}, not on a player's laptop. It can't tell whether the game is fun.</p>
+    <p class="soft">Made {{ made }} with First Minute {{ version }}. The raw numbers are in <a href="report.json">report.json</a>.</p>
+  </section>
+</main>
+<script type="application/json" id="data">{{ replay }}</script>
+<script>
+const s = JSON.parse(document.getElementById('data').textContent);
+const $ = (id) => document.getElementById(id);
+const total = s.seconds || s.pictures.at(-1) || 1;
+const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const pc = (t) => `${(Math.min(t, total) / total) * 100}%`;
+const inputs = s.moments.filter((m) => m.kind === 'input');
+const lane = (m) => (m.text.startsWith('click') ? 'click' : m.text);
+
+// ---- the timeline
+const grid = $('lanes');
+let rows = 0;
+const place = (el, column) => { el.style.gridRow = rows; el.style.gridColumn = column; grid.append(el); };
+const row = (label, cls = '') => {
+  rows++;
+  const name = Object.assign(document.createElement('div'), { className: 'label', textContent: label });
+  const track = Object.assign(document.createElement('div'), { className: `track ${cls}` });
+  place(name, 1);
+  place(track, 2);
+  return track;
+};
+const bar = (track, from, to, cls = '') => {
+  const i = document.createElement('i');
+  i.className = cls;
+  i.style.left = pc(from);
+  i.style.width = pc(Math.max(0, to - from));
+  track.append(i);
+  return i;
+};
+const events = row('what happened', 'events');
+const say = (at, text) => {
+  const b = document.createElement('b');
+  b.textContent = text;
+  b.style.left = pc(at);
+  events.append(b);
+};
+if (s.playing_at) { bar(events, 0, s.playing_at, 'way'); say(0, 'getting in'); }
+for (const m of s.moments) {
+  if (m.kind === 'out') { bar(events, m.at, m.until ?? total); say(m.at, 'out of the game'); }
+  if (m.kind === 'stuck') { bar(events, m.at, m.until ?? total, 'stop'); say(m.at, 'stuck'); }
+  if (m.kind === 'crash') { bar(events, m.at, total, 'stop'); say(m.at, 'crashed'); }
+}
+for (const name of new Set(inputs.map(lane))) {
+  const track = row(name);
+  for (const m of inputs) if (lane(m) === name) bar(track, m.at, m.until ?? m.at);
+}
+const STEP = 0.25;
+const slowest = [];
+for (const [t, ms] of s.frames) if (t >= 0) slowest[Math.floor(t / STEP)] = Math.max(slowest[Math.floor(t / STEP)] ?? 0, ms);
+if (slowest.length) {
+  const track = row('slowest frame', 'pace');
+  const top = Math.max(50, ...slowest.filter(Boolean));
+  slowest.forEach((ms, i) => { if (ms) bar(track, i * STEP, (i + 0.8) * STEP, ms > 50 ? 'slow' : '').style.height = `${(ms / top) * 100}%`; });
+}
+rows++;
+const ticks = Object.assign(document.createElement('div'), { className: 'ticks' });
+for (let t = 0; t <= total; t += total > 40 ? 10 : 5) {
+  const mark = Object.assign(document.createElement('span'), { textContent: clock(t) });
+  mark.style.left = pc(t);
+  ticks.append(mark);
+}
+place(ticks, 2);
+const over = Object.assign(document.createElement('input'), { type: 'range', className: 'over', min: 0, max: total, step: 0.05, value: 0 });
+over.setAttribute('aria-label', 'Position in the replay');
+over.style.gridRow = `1 / ${rows}`;
+grid.append(over);
+
+// ---- the replay
+const pictures = s.pictures.map((_, i) => {
+  const img = new Image();
+  img.src = `replay/${String(i).padStart(4, '0')}.jpg`;
+  return img;
+});
+let now = 0;
+let playing = null;
+function show(t) {
+  now = Math.max(0, Math.min(total, t));
+  let i = s.pictures.findLastIndex((at) => at <= now);
+  if (i < 0) i = 0;
+  if (pictures[i]) $('frame').src = pictures[i].src;
+  over.value = now;
+  over.setAttribute('aria-valuetext', clock(now));
+  const held = inputs.filter((m) => m.at <= now + 0.05 && (m.until ?? m.at) + 0.1 >= now);
+  $('time').textContent = clock(now);
+  $('held').replaceChildren(...held.map((m) => Object.assign(document.createElement('kbd'), { textContent: lane(m) })));
+  const click = held.findLast((m) => lane(m) === 'click');
+  const at = click?.text.match(/(\d+)%, (\d+)%/);
+  $('touch').hidden = !at;
+  if (at) { $('touch').style.left = `${at[1]}%`; $('touch').style.top = `${at[2]}%`; }
+}
+function stop() { cancelAnimationFrame(playing); playing = null; $('play').textContent = 'Play'; }
+function play() {
+  if (now >= total - 0.1) now = 0;
+  let last = performance.now();
+  const tick = (t) => {
+    show(now + (t - last) / 1000);
+    last = t;
+    if (now >= total) stop(); else playing = requestAnimationFrame(tick);
+  };
+  playing = requestAnimationFrame(tick);
+  $('play').textContent = 'Pause';
+}
+$('play').onclick = () => (playing ? stop() : play());
+over.oninput = () => { stop(); show(Number(over.value)); };
+for (const b of document.querySelectorAll('.go')) b.onclick = () => { stop(); show(Math.max(0, Number(b.dataset.at) - 1.5)); play(); };
+show(s.playing_at ?? 0);
+</script>
+</body>
+</html>

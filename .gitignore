@@ -1,0 +1,13 @@
+.venv/
+runs/
+build/
+dist/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# only for this computer
+.claude/
+tools/
+author-messages.md

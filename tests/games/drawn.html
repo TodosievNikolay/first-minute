@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Everything here is drawn on a canvas</title>
+<style>body { margin: 0; overflow: hidden; background: #000; } canvas { display: block; width: 100vw; height: 100vh; cursor: none; }</style>
+<canvas id="hidden" width="300" height="300" style="display: none"></canvas>
+<canvas id="c" width="1280" height="720"></canvas>
+<script>
+  // Title: only the BEGIN box low on the screen works, and the game draws its own pointer. A click loads a
+  // script and a file of 24 MB before anything shows. Then a menu: arrows move a mark, X opens the level. Then arrows move a ship.
+  const c = document.getElementById('c'), g = c.getContext('2d');
+  let screen = 'title', mx = -99, my = -99, mark = 0, x = 600, y = 300;
+  const held = new Set();
+  const at = (e) => { mx = (e.offsetX / c.clientWidth) * 1280; my = (e.offsetY / c.clientHeight) * 720; };
+  c.onmousemove = at;
+  c.onmousedown = (e) => {
+    at(e);
+    if (screen !== 'title' || mx < 480 || mx > 800 || my < 540 || my > 610) return;
+    screen = 'loading';
+    const s = document.createElement('script');
+    s.src = 'level.js';
+    window.levelReady = async () => {
+      const big = await (await fetch('big.bin')).arrayBuffer();
+      if (big.byteLength === 24e6) screen = 'menu';
+    };
+    document.body.append(s);
+  };
+  addEventListener('keydown', (e) => {
+    e.preventDefault();
+    held.add(e.code);
+    if (screen === 'menu') {
+      if (e.code === 'ArrowDown') mark = (mark + 1) % 3;
+      if (e.code === 'ArrowUp') mark = (mark + 2) % 3;
+      if (e.code === 'KeyX') screen = 'level';
+    }
+  });
+  addEventListener('keyup', (e) => held.delete(e.code));
+  const tick = () => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, 1280, 720);
+    g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.textAlign = 'center';
+    if (screen === 'title') {
+      g.font = 'bold 150px sans-serif'; g.fillText('DRAWN', 640, 260);
+      g.font = '32px sans-serif'; g.fillText('BEGIN', 640, 586); g.strokeRect(480, 540, 320, 70);
+    } else if (screen === 'menu') {
+      g.font = '40px sans-serif';
+      ['PLAY', 'SHIPS', 'STATS'].forEach((t, i) => g.fillText(i === mark ? `> ${t} <` : t, 640, 260 + i * 80));
+    } else if (screen === 'level') {
+      x += 6 * (held.has('ArrowRight') - held.has('ArrowLeft')); y += 6 * (held.has('ArrowDown') - held.has('ArrowUp'));
+      g.fillRect(x, y, 90, 90);
+      g.fillStyle = '#48f'; g.fillRect(0, 640, 1280, 80);
+    }
+    if (screen === 'title') { g.fillStyle = '#f44'; g.fillRect(mx - 2, my - 14, 4, 28); g.fillRect(mx - 14, my - 2, 28, 4); }
+    requestAnimationFrame(tick);
+  };
+  tick();
+</script>

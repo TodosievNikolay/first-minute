@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Moth</title>
+<!--
+  A small game to try First Minute on. Five things in it are wrong on purpose:
+    1. Three screens stand between the link and the first move.
+    2. Only the arrow keys work, and nothing says so.
+    3. The hum of the wings (hum.mp3) is not on the server.
+    4. The best score is read without asking whether the browser allows storage.
+    5. The canvas is 960 x 540 and stays that way, whatever the window.
+-->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1020; }
+  canvas { display: block; }
+</style>
+<canvas id="c" width="960" height="540"></canvas>
+<script>
+  const canvas = document.getElementById('c');
+  const g = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  const hum = new Audio('hum.mp3');
+  let best = Number(localStorage.getItem('moth-best')) || 0;
+
+  const held = new Set();
+  let screen = 'title', time = 0, last = performance.now();
+  let moth, lights, bats, score, spare;
+
+  const between = (a, b) => a + Math.random() * (b - a);
+  const newLight = () => ({ x: between(60, W - 60), y: between(110, H - 90), born: time });
+
+  function begin() {
+    moth = { x: W / 2, y: H * 0.62, vx: 0, vy: 0 };
+    lights = [newLight(), newLight(), newLight()];
+    bats = [0, 1, 2].map((i) => ({ x: W + 200 + i * 340, y: between(120, H - 120), speed: between(120, 190), phase: i * 2 }));
+    score = 0;
+    spare = 3;
+    screen = 'night';
+  }
+
+  const BUTTONS = {
+    title: { text: 'Play', next: () => (screen = 'story') },
+    story: { text: 'Continue', next: () => (screen = 'ready') },
+    ready: { text: 'Fly', next: begin },
+    over: { text: 'Again', next: begin },
+  };
+  const BOX = { x: W / 2 - 95, y: H * 0.72, w: 190, h: 54 };
+
+  canvas.addEventListener('click', (e) => {
+    const inside = e.offsetX > BOX.x && e.offsetX < BOX.x + BOX.w && e.offsetY > BOX.y && e.offsetY < BOX.y + BOX.h;
+    if (inside && BUTTONS[screen]) { hum.play().catch(() => {}); BUTTONS[screen].next(); }
+  });
+  addEventListener('keydown', (e) => { if (e.code.startsWith('Arrow')) { e.preventDefault(); held.add(e.code); } });
+  addEventListener('keyup', (e) => held.delete(e.code));
+
+  function update(dt) {
+    const push = 900 * dt;
+    moth.vx += push * (held.has('ArrowRight') - held.has('ArrowLeft'));
+    moth.vy += push * (held.has('ArrowDown') - held.has('ArrowUp'));
+    moth.vx *= 0.02 ** dt;
+    moth.vy *= 0.02 ** dt;
+    moth.x = Math.min(W - 20, Math.max(20, moth.x + moth.vx * dt));
+    moth.y = Math.min(H - 40, Math.max(70, moth.y + moth.vy * dt));
+    lights.forEach((l, i) => {
+      if (Math.hypot(l.x - moth.x, l.y - moth.y) < 34) { score++; lights[i] = newLight(); }
+    });
+    for (const b of bats) {
+      b.x -= b.speed * dt;
+      b.y += Math.sin(time * 2 + b.phase) * 40 * dt;
+      const hit = Math.hypot(b.x - moth.x, b.y - moth.y) < 30;
+      if (hit) spare--;
+      if (hit || b.x < -60) { b.x = W + between(60, 300); b.y = between(110, H - 110); b.speed = between(120, 200) + score * 4; }
+    }
+    if (spare <= 0) {
+      best = Math.max(best, score);
+      localStorage.setItem('moth-best', best);
+      screen = 'over';
+    }
+  }
+
+  // ---- drawing
+
+  const stars = Array.from({ length: 90 }, (_, i) => ({ x: (i * 137.5) % W, y: (i * i * 7.3) % (H * 0.7), r: 0.5 + (i % 3) * 0.4 }));
+
+  function glow(x, y, r, color) {
+    const light = g.createRadialGradient(x, y, 0, x, y, r);
+    light.addColorStop(0, color);
+    light.addColorStop(1, 'transparent');
+    g.fillStyle = light;
+    g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+
+  function hills(y, height, step, color) {
+    g.fillStyle = color;
+    g.beginPath();
+    g.moveTo(0, H);
+    for (let x = 0; x <= W; x += 12) g.lineTo(x, y - Math.sin(x / step) * height - Math.sin(x / (step * 0.37) + 1) * height * 0.4);
+    g.lineTo(W, H);
+    g.fill();
+  }
+
+  function drawNight() {
+    const sky = g.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, '#0d1020');
+    sky.addColorStop(0.7, '#27315c');
+    sky.addColorStop(1, '#56507e');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = '#dfe4ff';
+    for (const s of stars) g.fillRect(s.x, s.y, s.r * 2, s.r * 2);
+    glow(780, 110, 130, 'rgba(240, 232, 200, 0.35)');
+    g.fillStyle = '#f3ecd0';
+    g.beginPath(); g.arc(780, 110, 34, 0, 7); g.fill();
+    hills(H - 74, 26, 130, '#1d2447');
+    hills(H - 34, 18, 74, '#11162e');
+  }
+
+  function drawMoth(x, y, size = 1) {
+    const beat = 0.55 + 0.45 * Math.abs(Math.sin(time * 14));
+    g.save();
+    g.translate(x, y);
+    g.scale(size, size);
+    for (const side of [-1, 1]) {
+      g.save();
+      g.scale(side * beat, 1);
+      g.fillStyle = '#e8d3a2';
+      g.beginPath(); g.moveTo(0, -4); g.quadraticCurveTo(20, -30, 30, -12); g.quadraticCurveTo(26, 6, 0, 6); g.fill();
+      g.fillStyle = '#b98d5c';
+      g.beginPath(); g.moveTo(0, 2); g.quadraticCurveTo(22, 4, 18, 18); g.quadraticCurveTo(8, 20, 0, 8); g.fill();
+      g.restore();
+    }
+    g.fillStyle = '#4c382c';
+    g.beginPath(); g.ellipse(0, 2, 4, 12, 0, 0, 7); g.fill();
+    g.restore();
+  }
+
+  function drawBat(b) {
+    const beat = Math.sin(time * 9 + b.phase) * 10;
+    g.fillStyle = '#070914';
+    g.beginPath();
+    g.moveTo(b.x, b.y - 6);
+    g.quadraticCurveTo(b.x - 18, b.y - 20 - beat, b.x - 38, b.y - beat);
+    g.quadraticCurveTo(b.x - 16, b.y + 2, b.x, b.y + 10);
+    g.quadraticCurveTo(b.x + 16, b.y + 2, b.x + 38, b.y - beat);
+    g.quadraticCurveTo(b.x + 18, b.y - 20 - beat, b.x, b.y - 6);
+    g.fill();
+  }
+
+  function write(text, x, y, size, color = '#f3ecd0', align = 'center') {
+    g.fillStyle = color;
+    g.font = `600 ${size}px Georgia, serif`;
+    g.textAlign = align;
+    g.fillText(text, x, y);
+  }
+
+  function drawButton(text) {
+    g.fillStyle = '#f0c860';
+    g.beginPath(); g.roundRect(BOX.x, BOX.y, BOX.w, BOX.h, 8); g.fill();
+    write(text, W / 2, BOX.y + 36, 25, '#1a1d33');
+  }
+
+  function draw() {
+    drawNight();
+    if (screen === 'night') {
+      for (const l of lights) {
+        glow(l.x, l.y, 46 + Math.sin(time * 5 + l.x) * 5, 'rgba(255, 205, 96, 0.65)');
+        g.fillStyle = '#fff3c4';
+        g.beginPath(); g.arc(l.x, l.y, 7, 0, 7); g.fill();
+      }
+      bats.forEach(drawBat);
+      drawMoth(moth.x, moth.y);
+      write(`Lights ${score}`, 24, 42, 24, '#f3ecd0', 'left');
+      write(`Wings ${spare}`, W - 24, 42, 24, '#f3ecd0', 'right');
+      return;
+    }
+    if (screen === 'title') { drawMoth(W / 2, 165, 2.6); write('Moth', W / 2, 310, 72); }
+    if (screen === 'story') {
+      write('Someone left the lamps on in the valley.', W / 2, 210, 30);
+      write('You were going to sleep. Not any more.', W / 2, 260, 30);
+    }
+    if (screen === 'ready') { write('Collect the lights. Mind the bats.', W / 2, 235, 34); }
+    if (screen === 'over') { write('Caught', W / 2, 220, 60); write(`Lights ${score}, best ${best}`, W / 2, 280, 28); }
+    drawButton(BUTTONS[screen].text);
+  }
+
+  function tick(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    time += dt;
+    if (screen === 'night') update(dt);
+    draw();
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+</script>
