@@ -2,24 +2,36 @@
 
 import asyncio
 import base64
+import gzip
 import hashlib
 import io
 import json
+import os
 import re
 import socket
+import subprocess
+import sys
+from pathlib import Path
 
+import httpx
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from firstminute import __version__
+from firstminute.action import main as tell
+from firstminute.action import summary
 from firstminute.browser import Server, changed, picture, replaced, spots
 from firstminute.findings import find
+from firstminute.folder import page_of, served, title_of
 from firstminute.place import CannotOpen, on_itch
 from firstminute.play import Moment, Player, Session
 from firstminute.report import embed, write_report
 from firstminute.scout import AWAY_WORDS, Act, Answer, State, next_steps, same, tiles, without
 from firstminute.web import create_app, tidy_address
+
+ROOT = Path(__file__).parent.parent
 
 
 def shown(n=0):
@@ -35,6 +47,94 @@ def answer(kind, code="", end=0.0, picture=0, **more):
 
 def state(*answers, path=()):
     return State(list(path), list(answers), [], 0.0, 0.0, waited=Act("wait") in path)
+
+
+# --- a game in a folder
+
+
+def test_a_folder_a_file_and_an_address_are_told_apart(tmp_path):
+    (tmp_path / "index.html").write_text("<TITLE>\n Cat &amp; Mouse </TITLE>", encoding="utf-8")
+    (tmp_path / "other.html").write_text("no title", encoding="utf-8")
+    assert page_of(str(tmp_path)) == page_of(str(tmp_path / "index.html")) == (tmp_path / "index.html").resolve()
+    assert page_of("https://example.com/index.html") is None
+    assert title_of(tmp_path / "index.html") == "Cat & Mouse"
+    assert title_of(tmp_path / "other.html") == "other"
+    for nothing in ("example.com", str(tmp_path / "gone"), "file:///etc/passwd"):
+        with pytest.raises(CannotOpen):
+            page_of(nothing)
+
+
+def test_packed_files_are_handed_out_the_way_itch_does_it(tmp_path):
+    (tmp_path / "index.html").write_text("hello", encoding="utf-8")
+    (tmp_path / "a.js.gz").write_bytes(gzip.compress(b"1"))
+    (tmp_path / "b.unityweb").write_bytes(gzip.compress(b"1"))
+    (tmp_path / "c.wasm.br").write_bytes(b"packed")
+    (tmp_path / "d.js").write_text("1", encoding="utf-8")
+    got = {}
+    with served(tmp_path / "index.html") as address:
+        for name in ("index.html", "a.js.gz", "b.unityweb", "c.wasm.br?v=2", "d.js", "gone.br"):
+            answer = httpx.request("HEAD", address.replace("index.html", name), trust_env=False)
+            got[name] = answer.status_code, answer.headers.get("content-encoding"), answer.headers["content-type"].split(";")[0]
+    assert got == {
+        "index.html": (200, None, "text/html"),
+        "a.js.gz": (200, "gzip", "text/javascript"),
+        "b.unityweb": (200, "gzip", "application/octet-stream"),
+        "c.wasm.br?v=2": (200, "br", "application/wasm"),
+        "d.js": (200, None, "text/javascript"),
+        "gone.br": (404, None, "text/html"),
+    }
+
+
+# --- what GitHub shows
+
+
+def checked(*weights):
+    findings = [{"weight": w, "title": f"[{w}](x) <b>", "detail": "a_b\n# c", "at": None} for w in weights]
+    return {"name": "Game | *one*", "url": "dist", "playable": True, "sure": True, "states": [{"path": ["Space", "waiting 4.5 s"]}]} | {
+        "findings": findings,
+        "session": {"playing_at": 6.2},
+    }
+
+
+def test_words_from_a_game_are_no_markup_on_the_page_of_a_run():
+    text = summary(checked("broken"), "https://github.com/a/b")
+    assert "## First Minute: Game \\| \\*one\\*" in text and "after 1 press and 6 seconds" in text
+    assert "\\[broken\\]\\(x\\) \\<b\\>" in text and "a\\_b \\# c" in text
+    assert "[Download the report](https://github.com/a/b)" in text
+    assert "no trouble" in summary(checked(), "") and "Download" not in summary(checked(), "")
+
+
+@pytest.mark.parametrize(
+    "found, never, broken, costly", [((), 0, 0, 0), (("look",), 0, 0, 0), (("costly",), 0, 0, 1), (("broken", "look"), 0, 1, 1)]
+)
+def test_the_check_fails_when_it_was_asked_to(tmp_path, monkeypatch, found, never, broken, costly):
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
+    (tmp_path / "report.json").write_text(json.dumps(checked(*found)), encoding="utf-8")
+    assert [tell(str(tmp_path), "", on) for on in ("never", "broken", "costly")] == [never, broken, costly]
+    assert (tmp_path / "output").read_text(encoding="utf-8").startswith(f"broken={found.count('broken')}\ncostly={found.count('costly')}\n")
+    assert (tmp_path / "summary.md").read_text(encoding="utf-8").count("## First Minute") == 3
+
+
+def test_the_project_page_has_everything_it_points_to(tmp_path):
+    report = tmp_path / "reports" / "example" / "index.html"
+    report.parent.mkdir(parents=True)
+    report.write_text("the report", encoding="utf-8")
+    subprocess.run(
+        [sys.executable, str(ROOT / "deploy" / "showcase.py"), str(tmp_path)], check=True, env={**os.environ, "PYTHONPATH": str(ROOT)}
+    )
+    page = (tmp_path / "index.html").read_text(encoding="utf-8")
+    links = set(re.findall(r'(?:href|src)="([^"]+)"', page))
+    assert all((tmp_path / link).is_file() for link in links if not link.startswith(("https://", "#")))
+    assert {link[1:] for link in links if link.startswith("#")} <= set(re.findall(r'id="([^"]+)"', page))
+    assert "reports/example/index.html" in links and "<script" not in page
+
+
+def test_everybody_is_told_to_use_this_version():
+    use = f"uses: TodosievNikolay/first-minute@v{__version__}"
+    example = (ROOT / "deploy" / "first-minute.yml").read_text(encoding="utf-8")
+    assert use in example and example in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert f'version = "{__version__}"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
 
 
 # --- telling screens apart

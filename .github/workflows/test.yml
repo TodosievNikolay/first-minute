@@ -33,6 +33,39 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest tests/test_examine.py
 
+  # The GitHub Action the way another project uses it, except that it comes from this folder.
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - id: play
+        uses: ./
+        continue-on-error: true   # the example has a missing file, and that is what fail-on asks about
+        with:
+          game: firstminute/example/moth.html
+          seconds: 10
+          fail-on: costly
+          name: moth-${{ matrix.os }}
+      - name: It found the missing file, kept the report and failed because of it
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.play.outcome }}
+          REPORT: ${{ steps.play.outputs.report }}
+          LINK: ${{ steps.play.outputs.link }}
+          COSTLY: ${{ steps.play.outputs.costly }}
+        run: |
+          echo "$OUTCOME, $COSTLY costly, $LINK"
+          jq '{name, url, took, starts, graphics, findings: [.findings[].title]}' "$REPORT/report.json"
+          test "$OUTCOME" = failure
+          test "$COSTLY" -ge 1
+          [[ "$LINK" == https://github.com/* ]]
+          jq -e '.name == "Moth" and .playable and .sure and any(.findings[]; .title | startswith("3 presses"))' "$REPORT/report.json"
+
   # What keeps strangers' games away from private addresses, on both kinds of system: a server is a Linux.
   guard:
     strategy:

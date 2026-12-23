@@ -28,11 +28,16 @@ def embed(data) -> Markup:
     return Markup(json.dumps(data).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
 
 
-def write_report(data: dict, path: Path) -> None:
+def way_in(data: dict) -> list[str]:
+    """What a player has to press before the game answers. Waiting is no press."""
+    return [a for state in data["states"][-1:] for a in state["path"] if not a.startswith("waiting")]
+
+
+def write_report(data: dict, path: Path, home: str = "../../") -> None:
+    """`home` is where the name at the top leads: by default to the page that lists the reports."""
     where = urlsplit(data["url"])
     name = data.get("name") or (where.netloc + where.path).removesuffix("index.html").rstrip("/")
     s = data["session"]
-    presses = [a for state in data["states"][-1:] for a in state["path"] if not a.startswith("waiting")]
     # The page names its one script by its hash, so nothing a game puts into its texts can ever run.
     code = ENV.get_template("report.js").render()
     code_hash = f"sha256-{base64.b64encode(hashlib.sha256(code.encode()).digest()).decode()}"
@@ -40,7 +45,8 @@ def write_report(data: dict, path: Path) -> None:
         **{**data, "name": name},
         weights=WEIGHTS,
         verdicts=VERDICTS,
-        presses=presses,
+        presses=way_in(data),
+        home=home,
         total=sum(d["bytes"] for d in s["downloads"]),
         replay=embed(s),
         code=Markup(code),

@@ -1,0 +1,91 @@
+name: First Minute
+description: A bot plays the first minute of your browser game and shows where a stranger gets lost.
+author: TodosievNikolay
+branding:
+  icon: play-circle
+  color: blue
+
+inputs:
+  game:
+    description: The folder with the game's index.html, one HTML file, or an address that starts with https://
+    required: true
+  seconds:
+    description: How long the bot plays once it is in the game
+    default: "45"
+  fail-on:
+    description: "What makes the check fail: never, broken (an error, a crash, no way in), or costly (that, and what costs players)"
+    default: never
+  name:
+    description: What the report is called among the run's artifacts. Two games in one run need two names.
+    default: first-minute
+
+outputs:
+  report:
+    description: The folder with the report, for as long as the job runs
+    value: ${{ steps.play.outputs.report }}
+  link:
+    description: Where the report can be downloaded
+    value: ${{ steps.keep.outputs.artifact-url }}
+  broken:
+    description: How many findings are called broken
+    value: ${{ steps.tell.outputs.broken }}
+  costly:
+    description: How many findings cost players
+    value: ${{ steps.tell.outputs.costly }}
+
+runs:
+  using: composite
+  steps:
+    - id: python
+      uses: actions/setup-python@v7
+      with:
+        python-version: "3.13"
+        update-environment: false   # the job keeps the Python it had
+
+    - id: install
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        SOURCE: ${{ github.action_path }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        case "$FAIL_ON" in never | broken | costly) ;; *) echo "::error::fail-on is never, broken or costly, not '$FAIL_ON'"; exit 1 ;; esac
+        place="$RUNNER_TEMP/first-minute"
+        [ -d "$place" ] || "$PYTHON" -m venv "$place"
+        python="$place/bin/python"; [ -x "$python" ] || python="$place/Scripts/python.exe"
+        "$python" -m pip install --quiet --disable-pip-version-check "$SOURCE"
+        # GitHub's usual computers have Chrome. Those with an ARM processor don't.
+        if [ "$RUNNER_OS" = Linux ] && ! command -v google-chrome > /dev/null; then
+          "$python" -m playwright install --with-deps chromium
+        fi
+        echo "python=$python" >> "$GITHUB_OUTPUT"
+
+    - id: play
+      shell: bash
+      env:
+        PYTHON: ${{ steps.install.outputs.python }}
+        GAME: ${{ inputs.game }}
+        PLAY_SECONDS: ${{ inputs.seconds }}
+        FIRSTMINUTE_NO_GRAPHICS_CARD: "1"
+        PYTHONUTF8: "1"
+      run: |
+        report=$(mktemp -d "$RUNNER_TEMP/first-minute-report.XXXXXX")
+        "$PYTHON" -m firstminute "$GAME" --seconds "$PLAY_SECONDS" --out "$report"
+        echo "report=$report" >> "$GITHUB_OUTPUT"
+
+    - id: keep
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ steps.play.outputs.report }}
+        if-no-files-found: error
+
+    - id: tell
+      shell: bash
+      env:
+        PYTHON: ${{ steps.install.outputs.python }}
+        REPORT: ${{ steps.play.outputs.report }}
+        LINK: ${{ steps.keep.outputs.artifact-url }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        PYTHONUTF8: "1"
+      run: '"$PYTHON" -m firstminute.action "$REPORT" "$LINK" "$FAIL_ON"'

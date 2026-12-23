@@ -1,6 +1,6 @@
 [project]
 name = "firstminute"
-version = "0.2.0"
+version = "0.3.0"
 description = "A bot plays the first minute of your browser game and shows you where a stranger gets lost."
 readme = "README.md"
 license = "MIT"

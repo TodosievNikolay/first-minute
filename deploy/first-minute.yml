@@ -1,0 +1,16 @@
+name: first minute
+on: [push]
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      # If your game has to be built, build it here.
+      - uses: TodosievNikolay/first-minute@v0.3.0
+        with:
+          game: .              # the folder with index.html, or an address
+          fail-on: broken      # or: costly, never

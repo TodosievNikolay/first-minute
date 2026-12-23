@@ -1,24 +1,25 @@
-"""python -m firstminute URL [--out DIR] [--seconds N]    or    example    or    serve [--port N] [--public]    or    player"""
+"""python -m firstminute URL-OR-FOLDER [--out DIR] [--seconds N]    or    example    or    serve [--port N] [--public]    or    player"""
 
 import argparse
 import asyncio
-import contextlib
 import os
 import sys
-import threading
 from functools import partial
-from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit
 
-EXAMPLE = Path(__file__).parent / "example"
+EXAMPLE = Path(__file__).parent / "example" / "moth.html"
 EXAMPLE_SOURCE = "https://github.com/TodosievNikolay/first-minute/blob/main/firstminute/example/moth.html"
+#: Where a report that lies in a folder of its own leads back to.
+HOME = "https://todosievnikolay.github.io/first-minute/"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m firstminute", description="A bot plays the first minute of your browser game.")
     parser.add_argument(
-        "url", help="the game's address; or: example, the game that comes with this; serve, the web page; player, see DEPLOY.md"
+        "url",
+        help="the game's address, or its folder on this computer; "
+        "or: example, the game that comes with this; serve, the web page; player, see DEPLOY.md",
     )
     parser.add_argument("--out", type=Path, help="folder for the report (default: runs/<host>)")
     parser.add_argument("--seconds", type=int, default=45, help="how long the bot plays (default 45)")
@@ -26,15 +27,16 @@ def main() -> int:
     parser.add_argument(
         "--public", action="store_true", help="strangers choose the games: nothing on this computer or its network can be reached"
     )
+    parser.add_argument("--home", default=HOME, help="where the name at the top of the report leads (default: the project's page)")
     args = parser.parse_args()
     if args.url in ("serve", "player"):
         return serve(args.port, args.public) if args.url == "serve" else player(args.port)
 
     from firstminute.examine import CannotOpen
 
-    out = args.out or Path("runs") / (urlsplit(args.url).hostname or args.url)
+    out = args.out or Path("runs") / (urlsplit(args.url).hostname or Path(args.url).resolve().stem)
     try:
-        data = asyncio.run(play(args.url, out, args.seconds, args.public))
+        data = asyncio.run(play(args.url, out, args.seconds, args.public, args.home))
     except CannotOpen as e:
         print(f"Cannot open {args.url}: {e}", flush=True)
         return 2
@@ -44,34 +46,22 @@ def main() -> int:
     return 0
 
 
-async def play(url: str, out: Path, seconds: int, public: bool) -> dict:
+async def play(url: str, out: Path, seconds: int, public: bool, home: str = HOME) -> dict:
     from firstminute import guard
     from firstminute.examine import examine
+    from firstminute.folder import page_of, served, title_of
 
-    say = partial(print, flush=True)
+    run = partial(examine, out=out, seconds=seconds, say=partial(print, flush=True), home=home)
     if url == "example":
-        with example_server() as address:
-            return await examine(address, out, seconds=seconds, say=say, name="Moth, a game with five planted faults", shown=EXAMPLE_SOURCE)
-    if not public:
-        return await examine(url, out, seconds=seconds, say=say)
-    async with guard.on():
-        return await examine(url, out, seconds=seconds, say=say)
-
-
-@contextlib.contextmanager
-def example_server():
-    from firstminute.browser import Server
-
-    class Quiet(SimpleHTTPRequestHandler):
-        def log_message(self, *_):
-            pass
-
-    server = Server(("127.0.0.1", 0), partial(Quiet, directory=EXAMPLE))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        yield f"http://127.0.0.1:{server.server_port}/moth.html"
-    finally:
-        server.shutdown()
+        with served(EXAMPLE) as address:
+            return await run(address, name="Moth, a game with five planted faults", shown=EXAMPLE_SOURCE)
+    if public:  # strangers get no answer about files on this computer, not even whether there is one
+        async with guard.on():
+            return await run(url)
+    if page := page_of(url):
+        with served(page) as address:
+            return await run(address, name=title_of(page), shown=url)
+    return await run(url)
 
 
 def serve(port: int, public: bool) -> int:

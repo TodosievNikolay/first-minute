@@ -58,9 +58,16 @@ async def _may_open(url: str) -> None:
 
 
 async def _examine(
-    url: str, out: Path, *, say: Callable[[str], None], seconds: int = 45, name: str | None = None, shown: str | None = None
+    url: str,
+    out: Path,
+    *,
+    say: Callable[[str], None],
+    seconds: int = 45,
+    name: str | None = None,
+    shown: str | None = None,
+    home: str = "../../",
 ) -> dict:
-    """The report calls the game `name` and links to `shown`, if they are given."""
+    """The report calls the game `name`, says it came from `shown`, if they are given. `home` is for `write_report`."""
     out.mkdir(parents=True, exist_ok=True)
     for folder in ("screens", "sizes", "replay"):
         (out / folder).mkdir(exist_ok=True)
@@ -142,6 +149,6 @@ async def _examine(
         "storage": storage,
     }
     (out / "report.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
-    write_report(data, out / "index.html")
+    write_report(data, out / "index.html", home)
     say("Done")
     return data

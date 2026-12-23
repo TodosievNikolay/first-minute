@@ -38,7 +38,7 @@ async def play_here(url: str, out: Path, seconds: int, *, public: bool, say: Say
     """A process of its own, so a game that hangs can be stopped with everything it started."""
     for name in ("screens", "sizes", "replay"):  # left over if this game was cut short before
         shutil.rmtree(out / name, ignore_errors=True)
-    command = [sys.executable, "-m", "firstminute", url, "--out", str(out), "--seconds", str(seconds)]
+    command = [sys.executable, "-m", "firstminute", url, "--out", str(out), "--seconds", str(seconds), "--home", "../../"]
     if public:
         command.append("--public")
     process = await asyncio.create_subprocess_exec(

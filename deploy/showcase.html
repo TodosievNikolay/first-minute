@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}First Minute: a bot plays the start of your browser game{% endblock %}
+{% block description %}A bot that has never seen your browser game finds its own way in, plays the first minute, and shows you where it got lost.{% endblock %}
+{% block style %}
+.go { display: inline-block; background: var(--ink); color: var(--page); border-radius: 7px; padding: 10px 18px; font-weight: 600; text-decoration: none; }
+.go:hover { opacity: .86; }
+.ways { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; margin-top: 28px; }
+.sample { display: block; margin-top: 40px; }
+.sample img { display: block; width: 100%; height: auto; aspect-ratio: 1740 / 660; object-fit: cover; object-position: 0 27.7%; border-radius: 6px 6px 0 0; mask-image: linear-gradient(#000 78%, transparent); }
+.parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px 32px; margin: 22px 0 0; padding: 0; list-style: none; }
+.parts b { display: block; font-weight: 600; }
+pre { margin: 18px 0 0; padding: 16px 18px; background: var(--raised); border: 1px solid var(--line); border-radius: 7px; overflow-x: auto; font: 14px/1.55 "Cascadia Mono", Consolas, ui-monospace, monospace; }
+pre i { font-style: normal; color: var(--soft); }
+code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: .92em; }
+pre + p { margin-top: 14px; }
+.limits { max-width: 68ch; margin: 12px 0 0; padding-left: 20px; color: var(--soft); }
+.limits li { margin-top: 6px; }
+@media (max-width: 560px) { .sample img { aspect-ratio: 1040 / 660; } }
+{% endblock %}
+{% block main %}
+  <span class="brand">First Minute</span>
+  <h1>See your browser game through a stranger's first minute</h1>
+  <p class="lead">A bot that has never seen your game finds its own way in, works out the controls, plays, and shows you where it got lost. It needs no code and no SDK in the game.</p>
+  <p class="ways"><a class="go" href="{{ report }}">Open a finished report</a> <a href="#project">Add it to your project</a> <a href="{{ source }}">Source code</a></p>
+  <a class="sample" href="{{ report }}"><img src="report.png" alt="Part of a report: a replay of the bot playing, and next to it what it found"></a>
+  <ul class="parts">
+    <li><b>A replay you can scrub</b> with every key and click the bot pressed</li>
+    <li><b>The way in, screen by screen</b> and how long it takes to the first move</li>
+    <li><b>What broke</b> on the way: errors, missing files, freezes, dead ends</li>
+    <li><b>What Poki and CrazyGames ask for</b> and whether the game meets it</li>
+  </ul>
+
+  <section aria-labelledby="project">
+    <h2 id="project">In your project, after every push</h2>
+    <p>Save this in your game's repository as <code>.github/workflows/first-minute.yml</code>. GitHub then has the bot play each new version. For public repositories GitHub's standard computers cost nothing.</p>
+    <pre tabindex="0"><code>{{ workflow }}</code></pre>
+    <p>What the bot found stands on the page of the run, with a link to the report. With <code>fail-on: broken</code>, an error, a crash, a key that throws the player out, or a game the bot can't get into turns the check red.</p>
+  </section>
+
+  <section aria-labelledby="home">
+    <h2 id="home">On your own computer</h2>
+    <p>With Python 3.11 or newer, Git, and Chrome or Edge. The last line opens a page where you paste the address of a game. An itch.io page works too.</p>
+    <pre tabindex="0"><code>git clone {{ source }}
+cd first-minute
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m firstminute serve          <i># then open http://127.0.0.1:8700</i></code></pre>
+    <p>On Linux and macOS it's <code>python3 -m venv .venv</code> and <code>.venv/bin/python</code>.</p>
+  </section>
+
+  <section aria-labelledby="limits">
+    <h2 id="limits">What it can't do</h2>
+    <ul class="limits">
+      <li>Tell whether the game is fun, or how hard it is. It presses things; it doesn't aim or plan.</li>
+      <li>Read. A way in that has to be read, dragged or typed stops it, and the report says so.</li>
+      <li>Heavy 3D on GitHub's computers, which have no graphics card. On your own computer those games work.</li>
+      <li>Touch screens, gamepads, logins and online play.</li>
+    </ul>
+  </section>
+{% endblock %}
+{% block end %}
+<footer>
+  <span>First Minute {{ version }}, MIT licence</span>
+  <a href="{{ source }}">Source code</a>
+  <a href="{{ source }}/issues">Report a problem</a>
+</footer>
+{% endblock %}

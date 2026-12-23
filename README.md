@@ -7,7 +7,10 @@ shows you where it got lost: a replay you can scrub, the way in screen by screen
 delay before something changes, and what the big web portals would say.
 
 It needs no code, no SDK and no access to your project. The address is enough. An itch.io page works too:
-the game is played at the size its page gives it.
+the game is played at the size its page gives it. A game that isn't online yet can be a folder.
+
+**[Look at a finished report](https://todosievnikolay.github.io/first-minute/reports/example/index.html)** ·
+[the project's page](https://todosievnikolay.github.io/first-minute/)
 
 ![The top of a report: a replay of the bot playing Moth, and next to it what it found](firstminute/pages/report.png)
 
@@ -23,6 +26,41 @@ the game is played at the size its page gives it.
 - **Portals:** 12 checks taken from the published requirements of Poki and CrazyGames.
 
 It can't tell whether your game is fun, and it doesn't pretend to.
+
+## In your project, after every push
+
+Save this in your game's repository as `.github/workflows/first-minute.yml`, and GitHub has the bot play each new version.
+For public repositories GitHub's standard computers cost nothing.
+
+```yaml
+name: first minute
+on: [push]
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      # If your game has to be built, build it here.
+      - uses: TodosievNikolay/first-minute@v0.3.0
+        with:
+          game: .              # the folder with index.html, or an address
+          fail-on: broken      # or: costly, never
+```
+
+What the bot found stands on the page of the run, with a link to the report. `fail-on` decides what turns the check red:
+
+- `broken`: an error, a crash, a key that throws the player out, or a game the bot can't get into
+- `costly`: all that, and whatever costs players, such as a missing file
+- `never`: nothing, the check only tells
+
+All settings and results are in [action.yml](action.yml).
+
+A game takes three to ten minutes there. GitHub's computers have no graphics card, so big 3D scenes are too much for them:
+the bot gives up after two and a half minutes without progress and says why.
 
 ## Run it
 
@@ -41,7 +79,7 @@ On Linux and macOS it's `python3 -m venv .venv` and `.venv/bin/python`. It was w
 To see it work without a game of your own, press “Let it play an example game” on that page. Without the page:
 
 ```powershell
-.\.venv\Scripts\python.exe -m firstminute example          # or the address of a game
+.\.venv\Scripts\python.exe -m firstminute example          # or the address of a game, or its folder
 ```
 
 A game takes one to five minutes, long menus and heavy 3D the longest. Games are played one at a time, because two at
@@ -88,7 +126,8 @@ name first, and the bot fills in no forms.
 - The browsers can run on a second machine (`player.py`) that switches itself off between games and knows nothing about
   visitors.
 
-[DEPLOY.md](DEPLOY.md) puts it on Fly.io step by step, says what it costs, and what hasn't been tried yet.
+Nobody runs such a page for the public yet: it needs a computer that costs money. [DEPLOY.md](DEPLOY.md) puts it on Fly.io
+step by step, says what it costs, and what hasn't been tried yet.
 
 ## What it can't do yet
 

@@ -60,9 +60,9 @@
 </head>
 <body>
 <main>
-  <a class="brand" href="../../">First Minute</a>
+  <a class="brand" href="{{ home }}">First Minute</a>
   <h1>{{ name }}</h1>
-  <p class="soft"><a href="{{ url }}" rel="noopener">{{ url }}</a></p>
+  <p class="soft">{% if url.startswith("http") %}<a href="{{ url }}" rel="noopener">{{ url }}</a>{% else %}{{ url }}{% endif %}</p>
   <p class="lead">
     {% if playable and not sure %}
     A bot that had never seen this game got to a screen that answers after {{ presses | length }} press{{ "" if presses | length == 1 else "es" }} and {{ "%.0f" | format(session.playing_at) }} seconds.

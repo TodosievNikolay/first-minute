@@ -1,0 +1,43 @@
+# The project's page, https://todosievnikolay.github.io/first-minute/, with a report made by this version.
+name: page
+on: [push]
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install .
+      - run: python -m firstminute example --out site/reports/example
+        env:
+          FIRSTMINUTE_NO_GRAPHICS_CARD: "1"
+      - name: The report is worth showing
+        run: jq -e '.playable and .sure and any(.findings[]; .title | startswith("3 presses"))' site/reports/example/report.json
+      - run: python deploy/showcase.py site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    concurrency: page
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5

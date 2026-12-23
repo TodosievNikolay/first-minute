@@ -1,12 +1,15 @@
 """Whole examinations of small games that were written with known faults, in a real browser."""
 
 import asyncio
+import gzip
 import json
 import time
+from pathlib import Path
 
 import pytest
 
 from firstminute import browser
+from firstminute.__main__ import HOME, play
 from firstminute.browser import ClockedPage, launch
 from firstminute.examine import examine
 from firstminute.place import CannotOpen
@@ -101,6 +104,19 @@ def test_dying_and_coming_back_is_seen(known):
     lasted = outs[0]["at"] - data["session"]["playing_at"]
     assert 2.5 < lasted < 6  # five seconds from the press on Play, part of which is the way in
     assert outs[0]["until"] is not None
+
+
+def test_a_game_in_a_folder_with_packed_files(tmp_path):
+    game = (Path(__file__).parent / "games" / "countdown.html").read_text(encoding="utf-8")
+    before, script = game.split("<script>")
+    (tmp_path / "game").mkdir()
+    (tmp_path / "game" / "index.html").write_text(before + '<script src="game.js.gz"></script>', encoding="utf-8")
+    (tmp_path / "game" / "game.js.gz").write_bytes(gzip.compress(script.split("</script>")[0].encode()))
+    data = asyncio.run(play(str(tmp_path / "game"), tmp_path / "report", 5, public=False))
+    assert data["name"] == "Any key, a countdown, then WASD" and data["url"] == str(tmp_path / "game")
+    assert data["playable"] and data["sure"] and not any(f["weight"] == "broken" for f in data["findings"])
+    page = (tmp_path / "report" / "index.html").read_text(encoding="utf-8")
+    assert f'href="{HOME}"' in page and "127.0.0.1" not in page.split('<script type="application/json"')[0]
 
 
 def test_the_five_planted_faults_of_the_example_are_found(moth):

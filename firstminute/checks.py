@@ -168,12 +168,13 @@ def portal_rules(place: Place, states: list[State], session: Session, sizes: lis
         "pass" if playable and len(presses) <= 1 else "fail" if states[-1].grade == 2 else "look",
         f"{len(presses)}: {', '.join(str(a) for a in presses)}" if presses else "none needed",
     )
+    home = "its own server" if own.startswith("127.0.0.1") else own  # a game in a folder: the number says nothing
     add(
         "Poki",
         "No external requests, Poki blocks them by default",
         POKI,
         "fail" if strangers else "pass",
-        f"asks {', '.join(strangers)}" if strangers else f"everything comes from {own}",
+        f"asks {', '.join(strangers)}" if strangers else f"everything comes from {home}",
     )
     add(
         "Poki",

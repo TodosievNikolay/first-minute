@@ -26,6 +26,10 @@ Worked out from Fly's prices in December 2026 (Frankfurt is about 15% above the 
 The player needs a `performance` machine, which Fly's free plan doesn't include. Data that visitors download is extra
 ($0.02 a GB; a report is 6 to 26 MB).
 
+**If it must cost nothing:** in December 2026 no free host without a card had room for a program that runs four browsers.
+What works for nothing is the GitHub Action, where every project has its games played on its own free minutes, and a page
+on GitHub Pages with a finished report. The README describes the first, `.github/workflows/page.yml` makes the second.
+
 ## Which games it can take
 
 The player has no graphics card, so Chrome computes every picture on the processor. The bot helps by not drawing the frames
