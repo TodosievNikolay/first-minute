@@ -2,16 +2,17 @@ import asyncio
 import threading
 from contextlib import contextmanager
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
 from typing import ClassVar
 
 import pytest
 
+from firstminute.__main__ import play
+from firstminute.browser import Server
 from firstminute.examine import examine
 
 GAMES = Path(__file__).parent / "games"
-EXAMPLES = Path(__file__).parent.parent / "examples"
 
 
 class Quiet(SimpleHTTPRequestHandler):
@@ -37,7 +38,7 @@ class Quiet(SimpleHTTPRequestHandler):
 
 @contextmanager
 def served(folder: Path):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=folder))
+    server = Server(("127.0.0.1", 0), partial(Quiet, directory=folder))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}"
     server.shutdown()
@@ -72,7 +73,5 @@ def countdown(games, tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def moth(tmp_path_factory):
-    """The example from the README."""
-    out = tmp_path_factory.mktemp("moth")
-    with served(EXAMPLES) as address:
-        return asyncio.run(examine(f"{address}/moth.html", out, seconds=5, say=lambda _: None))
+    """The example from the README, the way `python -m firstminute example` plays it."""
+    return asyncio.run(play("example", tmp_path_factory.mktemp("moth"), 5, public=False))

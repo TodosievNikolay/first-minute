@@ -1,45 +1,65 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>First Minute</title>
-<link rel="stylesheet" href="/style.css">
-<style>
-form { display: flex; gap: 10px; margin-top: 28px; max-width: 720px; }
-input { flex: 1; min-width: 0; padding: 12px 14px; background: var(--raised); border: 1px solid var(--soft); border-radius: 7px; }
+{% extends "base.html" %}
+{% block title %}First Minute: a bot plays the start of your browser game{% endblock %}
+{% block style %}
+form.send { display: flex; gap: 10px; margin-top: 8px; max-width: 720px; }
+.send input { flex: 1; min-width: 0; padding: 12px 14px; background: var(--raised); border: 1px solid var(--soft); border-radius: 7px; }
 label { display: block; margin-top: 32px; font-weight: 600; }
-label + form { margin-top: 8px; }
-.problem { color: var(--broken); margin-top: 10px; }
+.problem { color: var(--broken); margin-top: 10px; max-width: 68ch; }
+.problem a { white-space: nowrap; }
+.hint { color: var(--soft); font-size: 15px; margin-top: 10px; max-width: 68ch; }
 .runs { list-style: none; padding: 0; margin: 12px 0 0; }
-.runs li { display: flex; gap: 20px; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 11px 0; }
-.runs a { overflow-wrap: anywhere; }
+.runs li { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; border-bottom: 1px solid var(--line); padding: 11px 0; }
+.runs li > a { flex: 1 1 260px; overflow-wrap: anywhere; }
 .runs span { white-space: nowrap; }
-@media (max-width: 560px) { form { flex-direction: column; } }
-</style>
-</head>
-<body>
-<main>
+.runs summary { cursor: pointer; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; list-style: none; }
+.runs summary::-webkit-details-marker { display: none; }
+.runs details button { margin-top: 8px; background: var(--broken); }
+.sample { display: block; margin-top: 18px; width: 100%; height: auto; aspect-ratio: 1740 / 660; object-fit: cover; object-position: 0 27.7%; border-radius: 6px 6px 0 0; mask-image: linear-gradient(#000 78%, transparent); }
+.parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px 32px; margin: 22px 0 26px; padding: 0; list-style: none; }
+.parts b { display: block; font-weight: 600; }
+@media (max-width: 560px) {
+  form.send { flex-direction: column; }
+  .sample { aspect-ratio: 1040 / 660; }
+}
+{% endblock %}
+{% block main %}
   <span class="brand">First Minute</span>
   <h1>See your browser game through a stranger's first minute</h1>
   <p class="lead">Paste a link. A bot that has never seen the game finds its own way in, works out the controls, plays, and shows you where it got lost.</p>
   <label for="url">Address of the game</label>
-  <form method="post" action="/play">
-    <input id="url" name="url" value="{{ url }}" placeholder="https://" inputmode="url" autocomplete="off" spellcheck="false" autofocus {% if problem %}aria-invalid="true" aria-describedby="problem"{% endif %}>
+  <form class="send" method="post" action="/play">
+    <input id="url" name="url" value="{{ url }}" placeholder="https://" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" required autofocus {% if problem %}aria-invalid="true" aria-describedby="problem"{% endif %}>
     <button>Play it</button>
   </form>
-  {% if problem %}<p class="problem" id="problem">{{ problem }}</p>{% endif %}
+  {% if problem %}<p class="problem" id="problem" role="alert">{{ problem }}{% if busy %} <a href="/run/{{ busy }}">See how far it is</a>{% endif %}</p>{% endif %}
+  {% if site %}<p class="hint">An itch.io page works too. It takes a few minutes and needs no account. The report gets an address only you know, and is deleted after {{ site.keep_days }} days.</p>{% endif %}
   {% if recent %}
   <section aria-labelledby="recent">
-    <h2 id="recent">Played before</h2>
+    <h2 id="recent">{{ "Your games" if site else "Played before" }}</h2>
     <ul class="runs">
       {% for r in recent %}
       <li><a href="/run/{{ r.id }}">{{ r.name or r.url }}</a>
-        <span class="soft">{% if r.state == "done" %}{{ r.broken }} broken, {{ r.costly }} costly{% elif r.state == "failed" %}didn't work{% else %}{{ r.state }}{% endif %}</span></li>
+        <span class="soft">{% if r.state == "done" %}{{ r.broken }} broken, {{ r.costly }} costly{% elif r.state == "failed" %}didn't work{% else %}{{ r.state }}{% endif %}</span>
+        {% if r.state != "playing" %}
+        <details><summary>Delete</summary><form method="post" action="/run/{{ r.id }}/delete"><button>Delete for good</button></form></details>
+        {% endif %}</li>
       {% endfor %}
     </ul>
   </section>
   {% endif %}
-</main>
-</body>
-</html>
+  <section aria-labelledby="sample">
+    <h2 id="sample">What you get</h2>
+    <img class="sample" src="/report.png" alt="Part of a report: a replay of the bot playing, and next to it what it found">
+    <ul class="parts">
+      <li><b>A replay you can scrub</b> with every key and click the bot pressed</li>
+      <li><b>The way in, screen by screen</b> and how long it takes to the first move</li>
+      <li><b>What broke</b> on the way: errors, missing files, freezes, dead ends</li>
+      <li><b>What Poki and CrazyGames ask for</b> and whether the game meets it</li>
+    </ul>
+    {% if example %}
+    <p><a href="/runs/example/index.html">Open the report of an example game</a></p>
+    {% elif not site %}
+    <form method="post" action="/example"><button>Let it play an example game</button></form>
+    {% endif %}
+  </section>
+{% endblock %}

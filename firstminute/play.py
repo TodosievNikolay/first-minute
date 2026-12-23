@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 import numpy as np
 from playwright.async_api import Browser, Error
 
-from firstminute.browser import READING, changed, find_buttons, picture, replaced, send_nothing, spots
+from firstminute.browser import READING, changed, find_buttons, picture, replaced, send_nothing, spots, visitor
 from firstminute.scout import AFTER_STEP, AWAY_WORDS, MOVES, PAUSE_KEYS, RUSHING, START_WORDS, WAIT, Act, State
 
 WATCH = (Path(__file__).parent / "watch.js").read_text(encoding="utf-8")
@@ -56,6 +56,10 @@ class Session:
     sounds: int = 0
     graphics: str | None = None
 
+    @property
+    def drawn_by_processor(self) -> bool:
+        return any(name in (self.graphics or "") for name in ("SwiftShader", "llvmpipe", "Basic Render"))
+
 
 GRAPHICS = """() => {
   const g = document.createElement('canvas').getContext('webgl');
@@ -84,7 +88,7 @@ class Player:
         return moment
 
     async def run(self) -> Session:
-        context = await self.browser.new_context(viewport={"width": self.width, "height": self.height}, service_workers="block")
+        context = await visitor(self.browser, self.width, self.height)
         await context.add_init_script(f"({WATCH})()")
         await send_nothing(context, self.out.held)
         self.page = page = await context.new_page()

@@ -41,3 +41,4 @@ button {
   background: var(--ink); color: var(--page); border: 0; border-radius: 7px; padding: 10px 18px; font-weight: 600; cursor: pointer;
 }
 button:hover { opacity: .86; }
+footer { max-width: 1120px; margin: 0 auto; padding: 20px 24px 36px; display: flex; flex-wrap: wrap; gap: 8px 24px; color: var(--soft); font-size: 15px; }

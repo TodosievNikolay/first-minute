@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}First Minute{% endblock %}</title>
+<meta name="description" content="Paste a link to your browser game. A bot that has never seen it finds its own way in, plays the first minute, and shows you where it got lost.">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+{% block style %}{% endblock %}
+</style>
+</head>
+<body>
+<main>
+{% block main %}{% endblock %}
+</main>
+{% if site %}
+<footer>
+  <span>Run by {{ site.operator }}</span>
+  <a href="/rules">Rules and privacy</a>
+  <a href="https://github.com/TodosievNikolay/first-minute" rel="noopener">Source code</a>
+</footer>
+{% endif %}
+{% block end %}{% endblock %}
+</body>
+</html>

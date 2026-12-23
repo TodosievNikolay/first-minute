@@ -9,9 +9,9 @@ delay before something changes, and what the big web portals would say.
 It needs no code, no SDK and no access to your project. The address is enough. An itch.io page works too:
 the game is played at the size its page gives it.
 
-![The top of a report: a replay of the bot playing Moth, and next to it what it found](docs/report.png)
+![The top of a report: a replay of the bot playing Moth, and next to it what it found](firstminute/pages/report.png)
 
-*The report for [`examples/moth.html`](examples/moth.html), a small game with five faults planted in it.*
+*The report for [Moth](firstminute/example/moth.html), a small game with five faults planted in it.*
 
 ## What it notices
 
@@ -38,16 +38,10 @@ py -m venv .venv
 
 On Linux and macOS it's `python3 -m venv .venv` and `.venv/bin/python`. It was written and tried on Windows.
 
-To see it work without a game of your own, let it play the example. In one terminal:
+To see it work without a game of your own, press “Let it play an example game” on that page. Without the page:
 
 ```powershell
-.\.venv\Scripts\python.exe -m http.server 8931 --bind 127.0.0.1 -d examples
-```
-
-In another:
-
-```powershell
-.\.venv\Scripts\python.exe -m firstminute http://127.0.0.1:8931/moth.html
+.\.venv\Scripts\python.exe -m firstminute example          # or the address of a game
 ```
 
 A game takes one to five minutes, long menus and heavy 3D the longest. Games are played one at a time, because two at
@@ -82,26 +76,40 @@ with what the authors say and with what can be seen in the replays. It got into 
 simulator of 94 MB. In a puzzle it reached the board and said it didn't find out how to play. One game asks for a
 name first, and the bot fills in no forms.
 
+## On the internet
+
+`serve` opens any address this computer can, so it listens to this computer only. `serve --public` is for strangers:
+
+- The bot gets out through a proxy that connects to public addresses and nothing else (`guard.py`). Redirects, frames,
+  sockets, WebRTC and names that change their answer are covered, and each is tried in a real browser by the tests.
+- Chrome's sandbox has to be on, and a game may take 10 minutes and 600 MB at most.
+- Visitors have a limit per day, see only their own games, and can delete them. Reports go after 30 days. No accounts, no
+  statistics, one cookie.
+- The browsers can run on a second machine (`player.py`) that switches itself off between games and knows nothing about
+  visitors.
+
+[DEPLOY.md](DEPLOY.md) puts it on Fly.io step by step, says what it costs, and what hasn't been tried yet.
+
 ## What it can't do yet
 
 - Read. A game whose way in has to be read, dragged or typed stops the bot, and the report says so.
 - Tell a menu from a board game. Both answer once per press; the report calls that "not sure". The same goes for
   games of timing, where all a player does is stop a clock.
 - Judge difficulty. The bot presses things; it doesn't aim or plan.
+- Heavy 3D on a computer without a graphics card, which is what most servers are. It gives up and says so.
 - Touch screens, gamepads, games that need a login, and online play: nothing the game sends gets out.
 - Repeat runs exactly in games that compute in a Web Worker or talk to a live server. The `noise` number in
   `report.json` shows how much two identical runs differed.
-- Be on the internet. The browser can open anything this computer can, so `serve` listens on
-  127.0.0.1 only. Before going public it needs a sandbox, a ban on private addresses and a limit per visitor.
 
 ## Tests
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests/test_parts.py     # 74 tests of the parts, about 10 seconds
-.\.venv\Scripts\python.exe -m pytest tests/test_examine.py   # 20 tests on whole games in a real browser, a few minutes
+.\.venv\Scripts\python.exe -m pytest tests/test_parts.py tests/test_site.py tests/test_player.py   # no browser, half a minute
+.\.venv\Scripts\python.exe -m pytest tests/test_guard.py     # attempts to reach private addresses from a real browser
+.\.venv\Scripts\python.exe -m pytest tests/test_examine.py   # whole games in a real browser, a few minutes
 ```
 
-The games in `tests/games` and `examples` were written with known faults: a key that answers after exactly 12 frames, a
+The games in `tests/games` and `firstminute/example` were written with known faults: a key that answers after exactly 12 frames, a
 button that only exists as pixels, one error, a level that ends after five seconds. The tests check that the bot finds
 those, with the right numbers, and that a game without faults gets no complaints.
 

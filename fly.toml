@@ -1,0 +1,50 @@
+# The web page on Fly.io. Everything marked CHANGE ME is yours to choose; DEPLOY.md goes through it.
+# fly deploy --ha=false        (one machine: the reports lie on its disk)
+
+app = "first-minute"      # CHANGE ME: names are unique across all of Fly
+primary_region = "fra"    # Frankfurt
+
+[build]
+  dockerfile = "Dockerfile"
+  build-target = "page"
+
+[env]
+  # Shown on the page: visitors have a right to know who has their data. The page doesn't start without them.
+  # FIRSTMINUTE_OPERATOR = "..."   # CHANGE ME: your name, or your business as registered
+  # FIRSTMINUTE_CONTACT = "..."    # CHANGE ME: an e-mail address you read
+  FIRSTMINUTE_HOST = "Fly.io, Inc."
+  FIRSTMINUTE_ADDRESS_FROM = "fly-client-ip"                      # where Fly puts the visitor's address
+  FIRSTMINUTE_PLAYER = "http://first-minute-player.flycast"       # CHANGE ME with the name in fly.player.toml
+  FIRSTMINUTE_PER_VISITOR = "10"    # games in 24 hours
+  FIRSTMINUTE_PER_DAY = "100"       # games in 24 hours from everybody: the limit on what a bad day costs
+  FIRSTMINUTE_KEEP_DAYS = "30"
+  FIRSTMINUTE_KEEP_GIGABYTES = "4"  # less than the volume below
+
+[mounts]
+  source = "reports"
+  destination = "/data"
+  initial_size = "5gb"
+  scheduled_snapshots = false       # a deleted report must not live on in a backup
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"        # it holds the line of waiting games
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"               # a report loads some 500 pictures at once
+    soft_limit = 200
+    hard_limit = 500
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- Draws with WebGL all the time: a square that moves, and in it a picture that was made only once, in the 40th frame.
+     ?change: draws only in frames 50 to 60, like a game that waits for the player. -->
+<title>WebGL</title>
+<canvas width="320" height="180"></canvas>
+<script>
+  const gl = document.querySelector('canvas').getContext('webgl');
+  const make = (type, text) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, text);
+    gl.compileShader(s);
+    return s;
+  };
+  const program = gl.createProgram();
+  gl.attachShader(program, make(gl.VERTEX_SHADER, `
+    attribute vec2 p; uniform float x; varying vec2 at;
+    void main() { at = p; gl_Position = vec4(p * 0.4 + vec2(x, 0), 0, 1); }`));
+  gl.attachShader(program, make(gl.FRAGMENT_SHADER, `
+    precision mediump float; varying vec2 at; uniform sampler2D made; uniform float once;
+    void main() { gl_FragColor = once > 0.5 ? vec4(1, 0.5, 0, 1) : texture2D(made, at * 0.5 + 0.5) + vec4(0, 0, 0.6, 1); }`));
+  gl.linkProgram(program);
+  gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.bindAttribLocation(program, 0, 'p');
+  gl.vertexAttribPointer(gl.getAttribLocation(program, 'p'), 2, gl.FLOAT, false, 0, 0);
+  const set = (name, v) => gl.uniform1f(gl.getUniformLocation(program, name), v);
+  const made = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, made);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 64, 64, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  const own = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, own);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, made, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+  window.drawn = 0;
+  const waits = location.search === '?change';
+  let frame = 0;
+  requestAnimationFrame(function tick() {
+    frame++;
+    if (frame === 40) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, own);
+      gl.viewport(0, 0, 64, 64);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      set('once', 1);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindTexture(gl.TEXTURE_2D, made);
+    }
+    if (!waits || (frame >= 50 && frame <= 60)) {
+      gl.viewport(0, 0, 320, 180);
+      gl.clearColor(0.1, 0.1, 0.1, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      set('once', 0);
+      set('x', Math.sin(frame / 20) * 0.6);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      window.drawn++;
+    }
+    requestAnimationFrame(tick);
+  });
+</script>

@@ -239,7 +239,9 @@ def find(
         )
 
     # --- did it run well?
-    played = [f for f in session.frames if session.playing_at and f[0] >= session.playing_at]
+    # Without a graphics card the slow pictures are this computer's doing, so nothing is said about them.
+    judged = session.playing_at and not session.drawn_by_processor
+    played = [f for f in session.frames if judged and f[0] >= session.playing_at]
     freezes = [f for f in played if f[1] >= FREEZE]
     worst = max(freezes, key=lambda f: f[1], default=(0, 0))
     if worst[1] >= LONG_FREEZE or len(freezes) >= 3:  # one short hitch may come from this computer

@@ -3,7 +3,6 @@
 import asyncio
 import base64
 import contextlib
-import gzip
 import io
 import os
 import threading
@@ -16,9 +15,12 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from playwright.async_api import Browser, Error, Page, async_playwright
+from playwright.async_api import Browser, BrowserContext, Error, Page, async_playwright
+
+from firstminute import guard
 
 CLOCK = (Path(__file__).parent / "clock.js").read_text(encoding="utf-8")
+UNSEEN = (Path(__file__).parent / "unseen.js").read_text(encoding="utf-8")
 ARGS = [
     "--enable-unsafe-swiftshader",
     "--mute-audio",
@@ -30,16 +32,34 @@ ARGS = [
 MEASURE_WIDTH = 640
 
 
+def no_graphics_card() -> bool:
+    return bool(os.environ.get("FIRSTMINUTE_NO_GRAPHICS_CARD"))
+
+
 @contextlib.asynccontextmanager
 async def launch() -> AsyncIterator[Browser]:
-    """An installed Chrome or Edge, else Playwright's own Chromium. FIRSTMINUTE_BROWSER picks a file."""
+    """An installed Chrome or Edge, else Playwright's own Chromium. FIRSTMINUTE_BROWSER picks a file.
+
+    FIRSTMINUTE_NO_GRAPHICS_CARD is for servers: told so, the browser draws flat pages the quick way and only
+    imitates a graphics card for WebGL. Imitating one for everything takes many times longer.
+
+    The browser's own sandbox is on: the game is somebody else's program. Some Linux systems don't let it
+    start that way. Then it goes without, except where strangers choose the game.
+    """
     async with async_playwright() as p:
         path = os.environ.get("FIRSTMINUTE_BROWSER")
         ways = [{"executable_path": path}] if path else [{"channel": "chrome"}, {"channel": "msedge"}, {}]
+        args = ARGS + ["--disable-gpu"] * no_graphics_card()
+        options = [{**way, "args": args, "chromium_sandbox": True} for way in ways]
+        if guard.current:
+            for o in options:
+                o |= {"args": args + guard.BROWSER_ARGS, "proxy": {"server": guard.current.address}}
+        else:
+            options += [{**o, "chromium_sandbox": False} for o in options]
         problem = None
-        for way in ways:
+        for option in options:
             try:
-                browser = await p.chromium.launch(args=ARGS, **way)
+                browser = await p.chromium.launch(**option)
                 break
             except Error as e:
                 problem = e
@@ -49,6 +69,11 @@ async def launch() -> AsyncIterator[Browser]:
             yield browser
         finally:
             await browser.close()
+
+
+async def visitor(browser: Browser, width: int, height: int) -> BrowserContext:
+    """A browser window that has never been anywhere. It keeps no downloads: a page can start those by itself."""
+    return await browser.new_context(viewport={"width": width, "height": height}, service_workers="block", accept_downloads=False)
 
 
 def picture(data: bytes, like: np.ndarray | None = None) -> np.ndarray:
@@ -204,8 +229,10 @@ class ClockedPage:
         files: "Files | None" = None,
         before: str = "",
     ) -> "ClockedPage":
-        context = await browser.new_context(viewport={"width": width, "height": height}, service_workers="block")
+        context = await visitor(browser, width, height)
         await context.add_init_script(f"({CLOCK})({seed})")
+        if no_graphics_card():
+            await context.add_init_script(UNSEEN)
         if before:
             await context.add_init_script(before)
         await send_nothing(context)
@@ -357,20 +384,18 @@ def _get(url: str, headers: dict) -> tuple[int, dict, bytes]:
         raise OSError("not a file on a server")
     plain = {k: v for k, v in headers.items() if k.lower() not in ("accept-encoding", "host", "range")}
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=plain), timeout=60) as r:
-            return r.status, dict(r.headers), _unpacked(r)
+        with guard.fetch(urllib.request.Request(url, headers=plain), timeout=60) as r:
+            return r.status, dict(r.headers), guard.unpacked(r)
     except urllib.error.HTTPError as e:
         if e.code != 404:
             raise
-        return 404, dict(e.headers), _unpacked(e)
+        return 404, dict(e.headers), guard.unpacked(e)
 
 
-def _unpacked(answer) -> bytes:
-    """itch.io keeps some files packed and sends them that way whatever it is asked."""
-    packed = answer.headers.get("content-encoding", "identity")
-    if packed not in ("identity", "gzip"):
-        raise OSError(f"can't unpack {packed}")
-    return gzip.decompress(answer.read()) if packed == "gzip" else answer.read()
+class Server(ThreadingHTTPServer):
+    """Python's own lets 5 connections wait and turns the others away. Eight pages that start at once are more."""
+
+    request_queue_size = 128
 
 
 class Shelf:
@@ -403,8 +428,8 @@ class Shelf:
             def log_message(self, *_):
                 pass
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.server.daemon_threads = True
+        self.server = Server(("127.0.0.1", 0), Handler)
+        guard.ours(self.server.server_port)
         self.server.handle_error = lambda *_: None  # a page that closed in the middle of a file is nothing to print
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 

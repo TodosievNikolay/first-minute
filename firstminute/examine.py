@@ -10,8 +10,8 @@ from urllib.parse import urlsplit
 
 from playwright.async_api import Error
 
-from firstminute import __version__
-from firstminute.browser import launch
+from firstminute import __version__, guard
+from firstminute.browser import launch, no_graphics_card
 from firstminute.checks import READ_ON, at_other_sizes, portal_rules, without_storage
 from firstminute.findings import controls, find
 from firstminute.place import CannotOpen, find_game
@@ -19,11 +19,51 @@ from firstminute.play import Player
 from firstminute.report import write_report
 from firstminute.scout import Scout, State
 
+#: Without a graphics card a big 3D scene takes half a second a frame, and the scout looks at thousands of them. After
+#: this many seconds without news it is clear that the game won't be through in time, and others are waiting.
+NO_NEWS = 150
 
-async def examine(url: str, out: Path, *, seconds: int = 45, say: Callable[[str], None] = print) -> dict:
+
+async def examine(url: str, out: Path, *, say: Callable[[str], None] = print, **options) -> dict:
+    """Plays one game and leaves the report in `out`. Stops a game that is more than this computer can take on."""
+    heard = time.monotonic()
+
+    def tell(line: str) -> None:
+        nonlocal heard
+        heard = time.monotonic()
+        say(line)
+
+    work = asyncio.ensure_future(_examine(url, out, say=tell, **options))
+    door = guard.current
+    try:
+        while True:
+            await asyncio.wait({work}, timeout=0.5)
+            if door and door.spent:  # what the game does from here on says nothing about the game
+                raise CannotOpen(f"it loads more than {door.most_bytes // 1_000_000} MB, and that is as much as one game may")
+            if work.done():
+                return work.result()
+            if no_graphics_card() and time.monotonic() - heard > NO_NEWS:
+                raise CannotOpen("the bot's computer has no graphics card, and this game draws too slowly without one")
+    finally:
+        work.cancel()
+        await asyncio.gather(work, return_exceptions=True)
+
+
+async def _may_open(url: str) -> None:
+    if guard.current:
+        try:
+            await guard.check(url)
+        except guard.Unreachable as e:
+            raise CannotOpen(str(e)) from e
+
+
+async def _examine(
+    url: str, out: Path, *, say: Callable[[str], None], seconds: int = 45, name: str | None = None, shown: str | None = None
+) -> dict:
+    """The report calls the game `name` and links to `shown`, if they are given."""
     out.mkdir(parents=True, exist_ok=True)
-    for name in ("screens", "sizes", "replay"):
-        (out / name).mkdir(exist_ok=True)
+    for folder in ("screens", "sizes", "replay"):
+        (out / folder).mkdir(exist_ok=True)
     began = time.monotonic()
     states: list[State] = []
 
@@ -34,7 +74,9 @@ async def examine(url: str, out: Path, *, seconds: int = 45, say: Callable[[str]
         how = f"After {state.path[-1]}" if state.path else "First screen"
         say(f"{how}: {works} of {len(state.answers)} things the bot tried do something")
 
+    await _may_open(url)
     place = await find_game(url)
+    await _may_open(place.url)
     size = {"width": place.width, "height": place.height}
     async with launch() as a, launch() as b, launch() as c, launch() as d:
         browsers = [a, b, c, d]
@@ -68,14 +110,15 @@ async def examine(url: str, out: Path, *, seconds: int = 45, say: Callable[[str]
     storage.pop("picture")
     data = {
         "version": __version__,
-        "url": url,
-        "name": place.name,
+        "url": shown or url,
+        "name": name or place.name,
         "game": place.url,
         **size,
         "made": time.strftime("%Y-%m-%d %H:%M"),
         "took": round(time.monotonic() - began),
         "starts": scout.runs + 8,
         "graphics": session.graphics,
+        "drawn_by_processor": session.drawn_by_processor,
         "states": [s.as_dict() for s in states_found],
         "playable": states_found[-1].playable,
         "sure": states_found[-1].grade == 2,

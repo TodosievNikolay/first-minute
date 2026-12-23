@@ -1,7 +1,15 @@
 """Whole examinations of small games that were written with known faults, in a real browser."""
 
+import asyncio
 import json
+import time
 
+import pytest
+
+from firstminute import browser
+from firstminute.browser import ClockedPage, launch
+from firstminute.examine import examine
+from firstminute.place import CannotOpen
 from tests.conftest import Quiet
 
 
@@ -96,6 +104,7 @@ def test_dying_and_coming_back_is_seen(known):
 
 
 def test_the_five_planted_faults_of_the_example_are_found(moth):
+    assert moth["name"] == "Moth, a game with five planted faults" and moth["url"].startswith("https://github.com/")
     found = titles(moth)
     assert "3 presses before the first move" in found
     assert "WASD doesn't move the player" in found
@@ -166,3 +175,67 @@ def test_the_report_stands_on_its_own(known):
     assert len(list((out / "screens").glob("*.png"))) == len(data["states"])
     assert len(list((out / "sizes").glob("*.png"))) == len(data["sizes"])
     assert steps[0] == "Opening the game" and steps[-1] == "Done"
+
+
+def test_the_report_opened_from_a_folder_runs_its_own_script_and_no_other(known):
+    async def look():
+        async with launch() as browser:
+            page = await browser.new_page()
+            await page.goto((known[1] / "index.html").as_uri())
+            await page.evaluate("""() => {
+              document.body.append(Object.assign(document.createElement('script'), { textContent: 'window.hacked = 1' }));
+              document.body.insertAdjacentHTML('beforeend', '<img src="x" onerror="window.hacked = 2">');
+            }""")
+            await page.click("#play")
+            await page.wait_for_timeout(700)
+            return await page.evaluate("""() => [
+              document.querySelectorAll('#lanes .track').length,
+              document.querySelector('#frame').naturalWidth,
+              window.hacked ?? null,
+            ]""")
+
+    lanes, width, hacked = asyncio.run(look())
+    assert lanes >= 3 and width > 0 and hacked is None
+
+
+def test_a_game_that_draws_too_slowly_without_a_graphics_card_is_given_up(games, tmp_path, monkeypatch):
+    monkeypatch.setenv("FIRSTMINUTE_NO_GRAPHICS_CARD", "1")
+    monkeypatch.setattr("firstminute.examine.NO_NEWS", 3)
+    began = time.monotonic()
+    with pytest.raises(CannotOpen, match="graphics card"):
+        asyncio.run(examine(f"{games}/heavy.html", tmp_path, say=lambda _: None))
+    assert time.monotonic() - began < 30
+
+
+COUNT = """for (const T of [WebGLRenderingContext]) {
+  const draw = T.prototype.drawArrays;
+  T.prototype.drawArrays = function (...a) { window.really = (window.really ?? 0) + 1; return draw.apply(this, a); };
+}
+"""
+
+
+def test_leaving_unseen_frames_undrawn_changes_no_picture(games, monkeypatch):
+    async def look(tab, game):
+        page = await ClockedPage.open(tab, f"{games}/{game}", width=320, height=180, before="" if browser.no_graphics_card() else COUNT)
+        shots = []
+        for frames in (120, 1, 2, 3, 30, 90):
+            await page.step(frames)
+            shots.append(await page.shot())
+        really = await page.page.evaluate("window.really")
+        await page.close()
+        return shots, really
+
+    async def both(game):
+        async with launch() as tab:
+            monkeypatch.delenv("FIRSTMINUTE_NO_GRAPHICS_CARD", raising=False)
+            every = await look(tab, game)
+            monkeypatch.setenv("FIRSTMINUTE_NO_GRAPHICS_CARD", "1")
+            return every, await look(tab, game)
+
+    monkeypatch.setattr(browser, "UNSEEN", COUNT + browser.UNSEEN)
+    (shots, drawn), (same, fewer) = asyncio.run(both("webgl.html"))
+    assert shots == same and len(set(shots)) == len(shots)
+    assert drawn == 247 and fewer < 60
+    # A game that draws only when something has changed is drawn every time.
+    (shots, drawn), (same, fewer) = asyncio.run(both("webgl.html?change"))
+    assert shots == same and drawn == fewer == 12

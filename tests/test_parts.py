@@ -1,15 +1,19 @@
 """The parts that need no browser."""
 
 import asyncio
+import base64
+import hashlib
 import io
 import json
+import re
+import socket
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from firstminute.browser import changed, replaced, spots
+from firstminute.browser import Server, changed, replaced, spots
 from firstminute.findings import find
 from firstminute.place import CannotOpen, on_itch
 from firstminute.play import Moment, Player, Session
@@ -398,9 +402,9 @@ def test_unknown_runs(client, run):
 
 
 def test_runs_cut_short_by_a_restart_say_so(tmp_path):
-    with TestClient(create_app(tmp_path, worker=False)) as c:
+    with TestClient(create_app(tmp_path, worker=False), base_url="http://127.0.0.1:8700") as c:
         where = c.post("/play", data={"url": "example.com"}, follow_redirects=False).headers["location"]
-    with TestClient(create_app(tmp_path, worker=False)) as c:
+    with TestClient(create_app(tmp_path, worker=False), base_url="http://127.0.0.1:8700") as c:
         assert "stopped before this finished" in c.get(where).text
 
 
@@ -443,6 +447,10 @@ def test_text_from_a_game_cannot_break_out_of_the_report(tmp_path):
     write_report(data, tmp_path / "index.html")
     html = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert "alert(1)" in html and evil not in html and "<script>alert" not in html
+    # The page allows one script, by its hash, and it is the one it has.
+    (script,) = re.findall(r"<script>(.*?)</script>", html, re.DOTALL)
+    allowed = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    assert f"""<meta http-equiv="Content-Security-Policy" content="script-src 'sha256-{allowed}'">""" in html
 
 
 def test_one_short_hitch_is_not_a_freeze_and_a_long_one_is():
@@ -454,6 +462,18 @@ def test_one_short_hitch_is_not_a_freeze_and_a_long_one_is():
 
     assert not froze(16, 210, 16)
     assert froze(16, 700) and froze(210, 220, 230)
+
+
+def test_a_game_is_not_blamed_for_a_computer_without_a_graphics_card():
+    game = state(answer("key", "ArrowLeft", 5, 1, flow=7), answer("key", "ArrowRight", 5, 2, flow=7))
+
+    def told(graphics, ms):
+        session = Session(seconds=9, playing_at=1.0, frames=[(2.0 + n, ms) for n in range(6)], graphics=graphics)
+        return [f.title for f in find([state(), game], session, [], [], {"ok": True}) if "froze" in f.title or "stutters" in f.title]
+
+    assert told("ANGLE (NVIDIA)", 40) and told("ANGLE (NVIDIA)", 900)
+    server = "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)"
+    assert not told(server, 40) and not told(server, 900)
 
 
 def test_a_loading_screen_that_stands_still_is_not_the_title(monkeypatch):
@@ -487,3 +507,16 @@ def test_a_loading_screen_that_stands_still_is_not_the_title(monkeypatch):
     noise = np.random.default_rng(1)
     assert first_seen(lambda: noise.integers(0, 255, title.shape)) == pytest.approx(13, abs=0.3)  # a camera flying about
     assert first_seen(255 - title) > 39  # one cut to something else that stands still
+
+
+def test_many_pages_may_ask_for_files_at_once():
+    server = Server(("127.0.0.1", 0), None)  # hasn't got round to answering anybody yet
+    waiting = []
+    try:
+        for _ in range(60):
+            waiting.append(socket.create_connection(server.server_address, timeout=2))
+    finally:
+        for s in waiting:
+            s.close()
+        server.server_close()
+    assert len(waiting) == 60

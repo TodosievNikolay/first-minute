@@ -5,8 +5,9 @@ import html
 import re
 import urllib.request
 from dataclasses import dataclass
-from urllib.error import URLError
 from urllib.parse import urljoin, urlsplit
+
+from firstminute import guard
 
 #: A size to play at when nothing says otherwise.
 WIDTH, HEIGHT = 1280, 720
@@ -37,9 +38,9 @@ async def find_game(url: str) -> Place:
 def _download(url: str) -> str:
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; FirstMinute/0.1)"})
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with guard.fetch(request, timeout=20) as response:
             return response.read(4_000_000).decode("utf-8", "replace")
-    except (URLError, TimeoutError) as e:
+    except OSError as e:
         raise CannotOpen(str(e)) from e
 
 

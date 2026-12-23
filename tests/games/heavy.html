@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- Every frame is as much work as a big 3D scene on a computer without a graphics card. -->
+<title>Heavy</title>
+<canvas width="640" height="360"></canvas>
+<script>
+  const g = document.querySelector('canvas').getContext('2d');
+  let x = 0;
+  function frame() {
+    for (let i = 0; i < 4e8; i++) x = (x + i) % 640;
+    g.clearRect(0, 0, 640, 360);
+    g.fillRect(x, 100, 40, 40);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+</script>

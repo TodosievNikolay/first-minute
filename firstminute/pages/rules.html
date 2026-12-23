@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Rules and privacy: First Minute{% endblock %}
+{% block style %}
+section { margin-top: 40px; }
+li { max-width: 68ch; margin: 8px 0; }
+ul { padding-left: 20px; }
+section > p { color: var(--ink); margin-top: 10px; }
+{% endblock %}
+{% block main %}
+  <a class="brand" href="/">First Minute</a>
+  <h1>Rules and privacy</h1>
+  <p class="lead">You send the address of a browser game. A browser on our server opens it, a bot presses keys and buttons for a few minutes, and you get a report.</p>
+
+  <section>
+    <h2>What we ask of you</h2>
+    <ul>
+      <li>Send games you made or have permission to test. Pages that need a login won't work.</li>
+      <li>Don't put anything secret in the address. The report shows the address and pictures of the game.</li>
+      <li>One game at a time from one network, and at most {{ site.per_visitor }} in 24 hours.</li>
+    </ul>
+    <p>This is free and comes without promises. The bot can be wrong, the page can be down, and a report can disappear early if the server runs out of room.</p>
+  </section>
+
+  <section>
+    <h2>What happens at the game's server</h2>
+    <p>It gets about two visits' worth of downloads. The bot's browser may load files and nothing else, so no scores, statistics or messages are sent.</p>
+  </section>
+
+  <section>
+    <h2>What we keep, and for how long</h2>
+    <ul>
+      <li><b>The game's address and the report</b> (pictures of the game, its texts, the names of its files): {{ site.keep_days }} days. You can delete them earlier on the start page, in the browser you sent the game from. We need them to give you what you asked for.</li>
+      <li><b>Who can see a report:</b> anybody who has its address. It isn't listed anywhere, and search engines are asked to leave it out.</li>
+      <li><b>One cookie,</b> called “mine”: a random number, set when you send a game, so that the start page can show you your games. It expires after {{ site.keep_days }} days. There are no other cookies, no statistics about you and no ads.</li>
+      <li><b>Your network address (IP),</b> to count games per visitor: only in a form scrambled with a secret key, and only for 24 hours. We have a legitimate interest in one visitor not taking up the whole server.</li>
+      <li><b>A technical note when the bot breaks down:</b> it can contain the game's address, and nothing about you.</li>
+    </ul>
+    {% if site.host %}<p>The server belongs to {{ site.host }}, which carries the traffic for us and sees network addresses while doing so.</p>{% endif %}
+  </section>
+
+  <section>
+    <h2>Your rights, and who runs this</h2>
+    <p>This page is run by {{ site.operator }}. Write to {% if "@" in site.contact and " " not in site.contact %}<a href="mailto:{{ site.contact }}">{{ site.contact }}</a>{% else %}{{ site.contact }}{% endif %}
+      to ask what is kept about you, to have it corrected or deleted, to object to it, or if a report shows a game of yours that you didn't send.
+      You can also complain to the data protection authority of your country.</p>
+  </section>
+{% endblock %}

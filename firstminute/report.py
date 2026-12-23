@@ -1,5 +1,7 @@
 """The report page. Everything it shows comes from report.json next to it."""
 
+import base64
+import hashlib
 import json
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -31,6 +33,9 @@ def write_report(data: dict, path: Path) -> None:
     name = data.get("name") or (where.netloc + where.path).removesuffix("index.html").rstrip("/")
     s = data["session"]
     presses = [a for state in data["states"][-1:] for a in state["path"] if not a.startswith("waiting")]
+    # The page names its one script by its hash, so nothing a game puts into its texts can ever run.
+    code = ENV.get_template("report.js").render()
+    code_hash = f"sha256-{base64.b64encode(hashlib.sha256(code.encode()).digest()).decode()}"
     html = ENV.get_template("report.html").render(
         **{**data, "name": name},
         weights=WEIGHTS,
@@ -38,5 +43,7 @@ def write_report(data: dict, path: Path) -> None:
         presses=presses,
         total=sum(d["bytes"] for d in s["downloads"]),
         replay=embed(s),
+        code=Markup(code),
+        code_hash=code_hash,
     )
     path.write_text(html, encoding="utf-8")

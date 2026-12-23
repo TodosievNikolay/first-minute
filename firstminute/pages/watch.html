@@ -1,48 +1,23 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Playing {{ run.url }}</title>
-<link rel="stylesheet" href="/style.css">
-<style>
+{% extends "base.html" %}
+{% block title %}Playing {{ run.name or run.url }}{% endblock %}
+{% block style %}
 h1 { font-size: clamp(22px, 3vw, 30px); }
+.stay { margin-top: 6px; }
 .screens { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 28px; }
 .screens img { width: min(100%, 320px); aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 4px; }
 .steps { margin: 28px 0 0; padding: 0; list-style: none; }
 .steps li { padding: 6px 0; color: var(--soft); }
 .steps li:last-child { color: var(--ink); font-weight: 600; }
-</style>
-</head>
-<body>
-<main>
+{% endblock %}
+{% block main %}
   <a class="brand" href="/">First Minute</a>
-  <h1 id="title">{% if run.state == "failed" %}This didn't work{% else %}Playing {{ run.url }}{% endif %}</h1>
-  <p class="lead" id="lead" role="status">{% if run.state == "failed" %}{{ run.why }}{% else %}This takes one to three minutes.{% endif %}</p>
+  <h1 id="title">{% if run.state == "failed" %}This didn't work{% else %}Playing {{ run.name or run.url }}{% endif %}</h1>
+  <p class="lead" id="lead" role="status">{% if run.state == "failed" %}{{ run.why }}{% else %}This takes a few minutes, ten at most.{% endif %}</p>
+  {% if site %}<p class="soft stay">You can close this page. The game keeps its place, and the start page will have the report.</p>{% endif %}
   <div class="screens" id="screens"></div>
   <ol class="steps" id="steps"></ol>
   <noscript><p>Reload this page to see how far the bot is.</p></noscript>
-</main>
-<script>
-const id = {{ run.id | tojson }};
-const $ = (x) => document.getElementById(x);
-let shown = 0;
-async function look() {
-  try {
-    const s = await (await fetch(`/run/${id}/state`)).json();
-    if (s.state === 'done') return location.replace(`/runs/${id}/index.html`);
-    for (; shown < s.screens; shown++) $('screens').append(Object.assign(new Image(), { src: `/runs/${id}/screens/${shown}.png`, alt: `Screen ${shown + 1} the bot reached` }));
-    $('steps').replaceChildren(...s.steps.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
-    if (s.state === 'failed') {
-      $('title').textContent = "This didn't work";
-      $('lead').textContent = s.why;
-      return;
-    }
-    $('lead').textContent = s.state === 'waiting' ? (s.ahead ? `Waiting for ${s.ahead} other game${s.ahead > 1 ? 's' : ''}.` : 'Next in line.') : `This takes one to three minutes. ${s.elapsed} s so far.`;
-  } catch {}
-  setTimeout(look, 1000);
-}
-look();
-</script>
-</body>
-</html>
+{% endblock %}
+{% block end %}
+<script src="/waiting.js" data-run="{{ run.id }}"></script>
+{% endblock %}

@@ -17,7 +17,7 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff format --check .
       - run: ruff check .
-      - run: pytest tests/test_parts.py
+      - run: pytest tests/test_parts.py tests/test_site.py tests/test_player.py
 
   # Whole games in a real browser. The runner has Edge and Chrome already.
   games:
@@ -32,3 +32,66 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[dev]"
       - run: pytest tests/test_examine.py
+
+  # What keeps strangers' games away from private addresses, on both kinds of system: a server is a Linux.
+  guard:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: pytest tests/test_guard.py
+
+  # The two images that go online, started next to each other the way DEPLOY.md sets them up.
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --target page -t page .
+      - run: docker build --target player -t player .
+      - run: docker image ls
+      - name: Start both
+        run: |
+          key=$(openssl rand -hex 32)
+          docker network create inside
+          # Docker's own filter forbids what Chrome builds its sandbox from. On Fly each image is a computer of its own.
+          docker run -d --name player --network inside --init --security-opt seccomp=unconfined \
+            -e FIRSTMINUTE_PLAYER_KEY="$key" player
+          sudo mkdir /tmp/data   # belongs to root, like the disks a host mounts
+          docker run -d --name page --network inside --init -p 8080:8080 -v /tmp/data:/data --memory 512m \
+            -e FIRSTMINUTE_PLAYER=http://player:8080 -e FIRSTMINUTE_PLAYER_KEY="$key" -e FIRSTMINUTE_ADDRESS_FROM=x-forwarded-for \
+            -e FIRSTMINUTE_OPERATOR="Test" -e FIRSTMINUTE_CONTACT="test@example.com" page
+          for i in $(seq 30); do curl -fsS http://localhost:8080/health && exit 0; sleep 1; done
+          docker logs page; docker logs player; exit 1
+      - name: The example gets played on one and shown by the other
+        run: |
+          for i in $(seq 120); do
+            state=$(curl -fsS http://localhost:8080/run/example/state | jq -r .state)
+            [ "$state" = done ] || [ "$state" = failed ] && break
+            sleep 5
+          done
+          curl -fsS http://localhost:8080/run/example/state | jq .
+          test "$state" = done || { docker logs page; docker logs player; exit 1; }
+          curl -fsS http://localhost:8080/runs/example/report.json | jq '{took, starts, graphics, findings: [.findings[].title]}'
+          curl -fsS http://localhost:8080/runs/example/report.json | jq -e '.playable and .sure and any(.findings[]; .title | startswith("3 presses"))'
+      - name: A stranger's page opens in Chrome's sandbox, a private one not at all
+        run: |
+          docker exec -u bot player python -m firstminute https://example.com/ --public --seconds 3 --out /tmp/stranger
+          docker exec -u bot player python -m firstminute http://page:8080/ --public --out /tmp/private | grep "inside a private network"
+      - name: Neither runs as root
+        run: |
+          for c in page player; do
+            docker top "$c" -eo user:20,args | tee /tmp/top
+            grep -q "python -m firstminute" /tmp/top
+            if grep -E "^root +python" /tmp/top; then exit 1; fi
+          done

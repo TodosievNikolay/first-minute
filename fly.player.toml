@@ -1,0 +1,27 @@
+# The computer that plays, on Fly.io. It is reachable from your other apps only, starts when the page has a
+# game for it, and switches itself off after the last one.
+# fly deploy --config fly.player.toml --flycast --ha=false
+
+app = "first-minute-player"   # CHANGE ME: names are unique across all of Fly
+primary_region = "fra"
+
+[build]
+  dockerfile = "Dockerfile"
+  build-target = "player"
+
+[env]
+  FIRSTMINUTE_IDLE_SECONDS = "60"
+
+[http_service]
+  internal_port = 8080
+  force_https = false             # Flycast is plain http inside your private network
+  auto_stop_machines = "off"      # it leaves by itself: Fly can't know that a long game is still going on
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[restart]]
+  policy = "on-failure"           # leaving when idle is not a failure
+
+[[vm]]
+  size = "performance-4x"         # four browsers at once, drawing without a graphics card
+  memory = "8gb"
