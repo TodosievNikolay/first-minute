@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from functools import partial
 from http.server import SimpleHTTPRequestHandler
 from pathlib import Path
+from typing import ClassVar
 from urllib.parse import quote, urlsplit
 
 from firstminute.browser import Server
@@ -17,6 +18,18 @@ from firstminute.place import CannotOpen
 class Files(SimpleHTTPRequestHandler):
     """Unity and others build files that are packed already. itch.io tells the browser so, and it unpacks them:
     https://itch.io/docs/creators/html5#compressed-build-support"""
+
+    #: Said here and not left to the computer: some Windows call a script plain text, and Chrome refuses modules then.
+    extensions_map: ClassVar[dict[str, str]] = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".html": "text/html",
+        ".js": "text/javascript",
+        ".mjs": "text/javascript",
+        ".css": "text/css",
+        ".json": "application/json",
+        ".wasm": "application/wasm",
+        ".unityweb": "application/octet-stream",
+    }
 
     def packing(self) -> str | None:
         file = Path(self.translate_path(self.path))
