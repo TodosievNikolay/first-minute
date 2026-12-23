@@ -13,12 +13,12 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from firstminute.browser import Server, changed, replaced, spots
+from firstminute.browser import Server, changed, picture, replaced, spots
 from firstminute.findings import find
 from firstminute.place import CannotOpen, on_itch
 from firstminute.play import Moment, Player, Session
 from firstminute.report import embed, write_report
-from firstminute.scout import AWAY_WORDS, Act, Answer, State, next_steps, tiles, without
+from firstminute.scout import AWAY_WORDS, Act, Answer, State, next_steps, same, tiles, without
 from firstminute.web import create_app, tidy_address
 
 
@@ -35,6 +35,30 @@ def answer(kind, code="", end=0.0, picture=0, **more):
 
 def state(*answers, path=()):
     return State(list(path), list(answers), [], 0.0, 0.0, waited=Act("wait") in path)
+
+
+# --- telling screens apart
+
+
+def page_of_a_story(words_at: int) -> bytes:
+    """A painted night, and a line of words that covers 0.75% of it."""
+    p = np.zeros((360, 640, 3), dtype=np.uint8)
+    p[:] = np.linspace(20, 120, 360, dtype=np.uint8)[:, None, None]
+    p[words_at : words_at + 6, 180:468] = 240
+    png = io.BytesIO()
+    Image.fromarray(p).save(png, "PNG")
+    return png.getvalue()
+
+
+def test_two_pages_of_a_story_that_stands_still_are_two_screens():
+    one, two = state(), state(path=[Act("click")])
+    one.still, two.still = page_of_a_story(100), page_of_a_story(130)
+    assert changed(picture(one.still), picture(two.still)) == pytest.approx(1.5, abs=0.05)
+    assert not same(two, one)
+    one.ambient = 0.6  # with something flying about, that much is different at any other moment
+    assert same(two, one)
+    one.ambient, two.still = 0.0, one.still
+    assert same(two, one)
 
 
 # --- choosing the next step

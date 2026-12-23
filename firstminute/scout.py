@@ -59,6 +59,9 @@ PROBES = 8
 WAIT = 270
 #: Two pictures closer than this, in percent, show the same screen.
 SAME_SCREEN = 2.0
+#: Where hardly anything moves by itself, less is enough: two pages of a story differ in a few words. The limit is
+#: this, or this many times what the screen changes with nobody playing.
+SAME_CALM_SCREEN = (1.0, 3)
 
 START_WORDS = re.compile(
     r"\b(play|start|begin|new game|continue|resume|go|launch|enter|next|ok|okay|ready|skip|level 1|race|"
@@ -644,9 +647,9 @@ def tiles(different: np.ndarray) -> float:
     return float((parts >= 0.01).mean())
 
 
-def alike(a: np.ndarray, b: np.ndarray) -> bool:
+def alike(a: np.ndarray, b: np.ndarray, most: float = SAME_SCREEN) -> bool:
     """The same screen, give or take something small that moves."""
-    return changed(a, b) < SAME_SCREEN and replaced(a, b) < 0.3
+    return changed(a, b) < most and replaced(a, b) < 0.3
 
 
 def same(there: State, before: State) -> bool:
@@ -655,7 +658,8 @@ def same(there: State, before: State) -> bool:
     works = {a.act for a in there.answers if a.seen and a.act in asked} - {a.act for a in before.answers if a.seen}
     # After waiting, a small difference counts: the last digit of a countdown is gone.
     a, b = picture(before.still), picture(there.still)
-    return (changed(a, b) < VISIBLE if there.path[-1:] == [Act("wait")] else alike(a, b)) and not works
+    most = min(SAME_SCREEN, max(SAME_CALM_SCREEN[0], SAME_CALM_SCREEN[1] * max(before.ambient, there.ambient)))
+    return (changed(a, b) < VISIBLE if there.path[-1:] == [Act("wait")] else alike(a, b, most)) and not works
 
 
 def without(states: list[State], gone: State) -> list[State]:
