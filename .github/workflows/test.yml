@@ -91,7 +91,6 @@ jobs:
       - name: Neither runs as root
         run: |
           for c in page player; do
-            docker top "$c" -eo user:20,args | tee /tmp/top
-            grep -q "python -m firstminute" /tmp/top
-            if grep -E "^root +python" /tmp/top; then exit 1; fi
+            docker top "$c" -eo pid,user:20,args | tee /tmp/top
+            awk '$3 ~ /python/ { n++; if ($2 == "root") bad = 1 } END { exit bad || !n }' /tmp/top
           done

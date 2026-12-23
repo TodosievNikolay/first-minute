@@ -123,11 +123,10 @@ To take a report down, delete its folder: `fly ssh console --app first-minute -C
 
 ## What was tried, and what wasn't
 
-Tried, all on Windows: the tests; games from itch.io through the guard; page and player as two programs, on four
-processors and without the graphics card.
+Tried: the tests of the guard, on Windows and Linux; games from itch.io through the guard, on Windows; and after every
+push GitHub builds both images, starts them next to each other and has the example played in them.
 
-Not tried yet: building the images (the `images` job on GitHub does that and plays the example in them), and the two `fly`
-files against Fly itself.
+Not tried yet: the two `fly` files against Fly itself.
 
 ## The privacy text
 
